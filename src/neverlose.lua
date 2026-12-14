@@ -3,25 +3,40 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
 
-local Library = { Version = "2.1.0", Flags = {} }
+local Library = { Version = "3.0.0", Flags = {} }
+-- Dark palette and metrics adapted from the supplied menu reference.
 local theme = {
-    background = Color3.fromRGB(8, 12, 18),
-    sidebar = Color3.fromRGB(7, 12, 19),
-    panel = Color3.fromRGB(15, 17, 25),
-    control = Color3.fromRGB(23, 25, 37),
-    border = Color3.fromRGB(29, 33, 43),
-    separator = Color3.fromRGB(23, 26, 34),
-    accent = Color3.fromRGB(76, 119, 255),
-    text = Color3.fromRGB(226, 229, 235),
-    muted = Color3.fromRGB(124, 132, 144),
-    dim = Color3.fromRGB(85, 93, 104),
+    background = Color3.fromRGB(5, 8, 15),
+    sidebar = Color3.fromRGB(5, 8, 15),
+    panel = Color3.fromRGB(18, 18, 26),
+    control = Color3.fromRGB(33, 33, 50),
+    border = Color3.fromRGB(40, 42, 52),
+    separator = Color3.fromRGB(27, 28, 34),
+    accent = Color3.fromRGB(79, 125, 255),
+    text = Color3.fromRGB(242, 242, 242),
+    muted = Color3.fromRGB(164, 164, 169),
+    dim = Color3.fromRGB(102, 104, 113),
 }
+-- The supplied reference uses Noto Sans Regular, Medium and SemiBold.
+-- This is Roblox's published Noto Sans font family, not a downloaded local file.
+local function makeFont(weight)
+    local ok, result = pcall(function() return Font.new("rbxassetid://12187370747", weight) end)
+    if ok then return result end
+    return Font.fromEnum(Enum.Font.Roboto)
+end
+local regularFont = makeFont(Enum.FontWeight.Regular)
+local mediumFont = makeFont(Enum.FontWeight.Medium)
+local semiboldFont = makeFont(Enum.FontWeight.SemiBold)
 
 local childOrder = setmetatable({}, { __mode = "k" })
 local function create(class, properties, parent)
     local object = Instance.new(class)
     for key, value in pairs(properties or {}) do object[key] = value end
+    if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
+        object.FontFace = regularFont
+    end
     if parent and object:IsA("GuiObject") and (not properties or properties.LayoutOrder == nil) then
         childOrder[parent] = (childOrder[parent] or 0) + 1
         object.LayoutOrder = childOrder[parent]
@@ -117,20 +132,73 @@ function Library:CreateWindow(options)
     parentGui(gui)
     window.Gui = gui
     local root = create("Frame", { Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(820, 630),
-        BackgroundColor3 = theme.background, BackgroundTransparency = 0.10, BorderSizePixel = 0, Active = true }, gui)
+        Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(800, 613),
+        BackgroundColor3 = theme.background, BackgroundTransparency = 0.36, BorderSizePixel = 0, Active = true }, gui)
     window.Root = root
     corner(root, 14); stroke(root)
-    -- Roblox BlurEffect blurs the 3D scene, not individual pixels behind a GUI.
-    -- Keep a private effect so hiding/unloading the window never changes another effect.
-    local blur
-    if options.Blur ~= false then
-        local ok, effect = pcall(function()
-            return create("BlurEffect", { Name = "NeverloseUIBlur", Size = math.clamp(tonumber(options.BlurSize) or 12, 0, 56), Enabled = true }, Lighting)
+    -- Fluent's acrylic technique: a nearly transparent glass mesh projected
+    -- behind this window, combined with near-only depth of field. This is not a
+    -- full-screen BlurEffect. See licenses/fluent-mit.txt for attribution.
+    local blur, glass, blurMesh
+    local intensity = tonumber(options.BlurIntensity)
+    if intensity == nil and tonumber(options.BlurSize) then intensity = tonumber(options.BlurSize) / 12 end
+    intensity = math.clamp(intensity or 1, 0, 1)
+    if options.Blur ~= false and intensity > 0 then
+        local ok, err = pcall(function()
+            blur = create("DepthOfFieldEffect", { Name = "NeverloseAcrylic", FarIntensity = 0,
+                InFocusRadius = 0.1, NearIntensity = intensity, Enabled = true }, Lighting)
+            glass = create("Part", { Name = "NeverloseAcrylicGlass", Color = Color3.fromRGB(0, 0, 0),
+                Material = Enum.Material.Glass, Size = Vector3.new(1, 1, 0.2), Anchored = true,
+                CanCollide = false, CanTouch = false, CanQuery = false, CastShadow = false,
+                Locked = true, Transparency = 1 })
+            blurMesh = create("SpecialMesh", { MeshType = Enum.MeshType.Brick,
+                Offset = Vector3.new(0, 0, -0.000001) }, glass)
         end)
-        if ok then blur = effect else warn("[Neverlose UI] could not create background blur: " .. tostring(effect)) end
+        if not ok then
+            if glass then glass:Destroy(); glass = nil end
+            if blur then blur:Destroy(); blur = nil end
+            warn("[Neverlose UI] acrylic blur unavailable: " .. tostring(err))
+        end
     end
-    window.Blur = blur
+    window.Blur, window._blurGlass = blur, glass
+    if glass and blur then
+        local warned = false
+        local function updateAcrylic()
+            local camera = workspace.CurrentCamera
+            local pos, size = root.AbsolutePosition, root.AbsoluteSize
+            if not gui.Enabled or not root.Visible or not camera or camera.ViewportSize.Y <= 0 or size.X <= 0 or size.Y <= 0 then
+                glass.Transparency = 1
+                blur.Enabled = false
+                return
+            end
+            if glass.Parent ~= camera then glass.Parent = camera end
+            if not blur.Enabled then blur.Enabled = true end
+            -- The inset reduces the fuzzy edge at the rounded corners. This is
+            -- the same viewport-dependent compensation used by Fluent.
+            local inset = 8 + camera.ViewportSize.Y * (48 / 2560)
+            local left, top = pos.X + inset / 2, pos.Y + inset / 2
+            local right, bottom = pos.X + size.X - inset / 2, pos.Y + size.Y - inset / 2
+            if right <= left or bottom <= top then glass.Transparency = 1; return end
+            local function project(x, y)
+                local ray = camera:ScreenPointToRay(x, y)
+                return ray.Origin + ray.Direction * 0.001
+            end
+            local topLeft, topRight, bottomRight = project(left, top), project(right, top), project(right, bottom)
+            local width = (topRight - topLeft).Magnitude
+            local height = (topRight - bottomRight).Magnitude
+            local frame = camera.CFrame
+            glass.CFrame = CFrame.fromMatrix((topLeft + bottomRight) / 2, frame.XVector, frame.YVector, frame.ZVector)
+            blurMesh.Scale = Vector3.new(width, height, 0)
+            glass.Transparency = 1 - 0.02 * intensity
+        end
+        bind(window, RunService.RenderStepped, function()
+            local ok, err = pcall(updateAcrylic)
+            if not ok then
+                glass.Transparency = 1; blur.Enabled = false
+                if not warned then warn("[Neverlose UI] acrylic update failed: " .. tostring(err)); warned = true end
+            else warned = false end
+        end)
+    end
     -- Popups live above the window and outside scrolling/clipping containers.
     local popupLayer = create("Frame", { Name = "PopupLayer", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, Active = false }, gui)
     local function closePopup()
@@ -156,7 +224,7 @@ function Library:CreateWindow(options)
         local camera = workspace.CurrentCamera
         if camera then
             local viewport = camera.ViewportSize
-            scale.Scale = math.min(1, math.max(0.25, math.min((viewport.X - 20) / 820, (viewport.Y - 20) / 630)))
+            scale.Scale = math.min(1, math.max(0.25, math.min((viewport.X - 20) / 800, (viewport.Y - 20) / 613)))
         end
     end
     updateScale()
@@ -171,29 +239,29 @@ function Library:CreateWindow(options)
     bind(window, workspace:GetPropertyChangedSignal("CurrentCamera"), observeCamera)
 
     -- Sidebar and identity block.
-    local sidebar = create("Frame", { Size = UDim2.new(0, 174, 1, 0), BackgroundColor3 = theme.sidebar, BackgroundTransparency = 0.10, BorderSizePixel = 0 }, root)
+    local sidebar = create("Frame", { Size = UDim2.new(0, 170, 1, 0), BackgroundColor3 = theme.sidebar, BackgroundTransparency = 0.65, BorderSizePixel = 0 }, root)
     corner(sidebar, 14)
-    create("Frame", { Position = UDim2.new(1, -14, 0, 0), Size = UDim2.new(0, 14, 1, 0), BackgroundColor3 = theme.sidebar, BackgroundTransparency = 0.10, BorderSizePixel = 0 }, sidebar)
+    create("Frame", { Position = UDim2.new(1, -14, 0, 0), Size = UDim2.new(0, 14, 1, 0), BackgroundColor3 = theme.sidebar, BackgroundTransparency = 0.65, BorderSizePixel = 0 }, sidebar)
     create("Frame", { Position = UDim2.new(1, -1, 0, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = theme.border, BorderSizePixel = 0 }, sidebar)
-    local logo = create("Frame", { Position = UDim2.fromOffset(13, 14), Size = UDim2.fromOffset(37, 37), BackgroundColor3 = Color3.fromRGB(9, 25, 44), BorderSizePixel = 0 }, sidebar)
+    local logo = create("Frame", { Position = UDim2.fromOffset(15, 10), Size = UDim2.fromOffset(35, 35), BackgroundColor3 = Color3.fromRGB(9, 25, 44), BorderSizePixel = 0 }, sidebar)
     corner(logo, 7)
     local logoText = label(logo, options.LogoText or "NL", UDim2.fromScale(1, 1), Color3.fromRGB(225, 242, 255))
-    logoText.TextXAlignment = Enum.TextXAlignment.Center; logoText.Font = Enum.Font.BuilderSansBold; logoText.TextSize = 15
+    logoText.TextXAlignment = Enum.TextXAlignment.Center; logoText.FontFace = semiboldFont; logoText.TextSize = 15
     local brand = label(sidebar, options.Title or "Neverlose", UDim2.new(1, -67, 0, 21), theme.text)
-    brand.Position = UDim2.fromOffset(60, 14); brand.Font = Enum.Font.BuilderSansBold; brand.TextSize = 14
+    brand.Position = UDim2.fromOffset(60, 12); brand.FontFace = semiboldFont; brand.TextSize = 14
     local subbrand = label(sidebar, options.Subtitle or "Counter-Strike 2", UDim2.new(1, -67, 0, 14), theme.dim)
-    subbrand.Position = UDim2.fromOffset(60, 34); subbrand.TextSize = 9
-    create("Frame", { Position = UDim2.fromOffset(13, 65), Size = UDim2.new(1, -26, 0, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, sidebar)
-    local nav = create("ScrollingFrame", { Position = UDim2.fromOffset(10, 73), Size = UDim2.new(1, -20, 1, -142),
+    subbrand.Position = UDim2.fromOffset(60, 31); subbrand.TextSize = 9
+    create("Frame", { Position = UDim2.fromOffset(10, 55), Size = UDim2.new(1, -20, 0, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, sidebar)
+    local nav = create("ScrollingFrame", { Position = UDim2.fromOffset(10, 65), Size = UDim2.new(1, -20, 1, -130),
         BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 2, ScrollBarImageColor3 = theme.dim, CanvasSize = UDim2.new() }, sidebar)
-    local navLayout = list(nav, 3)
+    local navLayout = list(nav, 5)
     local function updateNav() nav.CanvasSize = UDim2.fromOffset(0, navLayout.AbsoluteContentSize.Y + 4) end
     bind(window, navLayout:GetPropertyChangedSignal("AbsoluteContentSize"), updateNav); updateNav()
     create("Frame", { Position = UDim2.new(0, 13, 1, -60), Size = UDim2.new(1, -26, 0, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, sidebar)
     local avatar = create("Frame", { Position = UDim2.new(0, 14, 1, -50), Size = UDim2.fromOffset(34, 34), BackgroundColor3 = Color3.fromRGB(17, 34, 62), BorderSizePixel = 0 }, sidebar)
     corner(avatar, 17)
     local avatarText = label(avatar, options.AvatarText or "NL", UDim2.fromScale(1, 1), theme.accent)
-    avatarText.TextXAlignment = Enum.TextXAlignment.Center; avatarText.Font = Enum.Font.BuilderSansBold; avatarText.TextSize = 11
+    avatarText.TextXAlignment = Enum.TextXAlignment.Center; avatarText.FontFace = semiboldFont; avatarText.TextSize = 11
     local localPlayer = Players.LocalPlayer
     local avatarUrl = options.Avatar
     if not avatarUrl and localPlayer and localPlayer.UserId and localPlayer.UserId > 0 then
@@ -211,7 +279,7 @@ function Library:CreateWindow(options)
     userArrow.Position = UDim2.new(1, -24, 1, -41)
 
     -- Compact profile bar. Search filters controls in every tab.
-    local header = create("Frame", { Position = UDim2.fromOffset(174, 0), Size = UDim2.new(1, -174, 0, 61), BackgroundTransparency = 1, Active = true }, root)
+    local header = create("Frame", { Position = UDim2.fromOffset(170, 0), Size = UDim2.new(1, -170, 0, 55), BackgroundTransparency = 1, Active = true }, root)
     local profile = create("Frame", { Position = UDim2.fromOffset(16, 14), Size = UDim2.fromOffset(172, 32), BackgroundColor3 = theme.background, BorderSizePixel = 0 }, header)
     corner(profile, 5); stroke(profile)
     local saveIcon = icon(profile, "save", UDim2.fromOffset(14, 14), theme.text); saveIcon.Position = UDim2.fromOffset(10, 9)
@@ -235,13 +303,14 @@ function Library:CreateWindow(options)
     close.Position = UDim2.new(1, -26, 0, 17)
     local closeIcon = icon(close, "x", UDim2.fromOffset(13, 13), theme.muted); closeIcon.Position = UDim2.fromOffset(5, 6)
     create("Frame", { Position = UDim2.new(0, 16, 1, -1), Size = UDim2.new(1, -32, 0, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, header)
-    local pages = create("Frame", { Position = UDim2.fromOffset(174, 61), Size = UDim2.new(1, -174, 1, -61), BackgroundTransparency = 1 }, root)
+    local pages = create("Frame", { Position = UDim2.fromOffset(170, 55), Size = UDim2.new(1, -170, 1, -55), BackgroundTransparency = 1 }, root)
     function window:SetVisible(visible)
         if self._destroyed then return end
         gui.Enabled = not not visible
     end
     bind(window, gui:GetPropertyChangedSignal("Enabled"), function()
         if blur then blur.Enabled = gui.Enabled end
+        if glass and not gui.Enabled then glass.Transparency = 1 end
         if not gui.Enabled then closePopup() end
     end)
     function window:Toggle() if not self._destroyed then self:SetVisible(not gui.Enabled) end end
@@ -250,6 +319,7 @@ function Library:CreateWindow(options)
         self._destroyed = true
         closePopup()
         for _, connection in ipairs(self._connections) do connection:Disconnect() end
+        if glass then glass:Destroy() end
         if blur then blur:Destroy() end
         gui:Destroy()
     end
@@ -304,7 +374,7 @@ function Library:CreateWindow(options)
             local category = label(nav, string.upper(tabOptions.Category), UDim2.new(1, -10, 0, 24), theme.dim)
             category.TextSize = 9; padding(category, 7, 0, 0, 8)
         end
-        local navButton = button(nav, "", UDim2.new(1, 0, 0, 31), Color3.fromRGB(27, 35, 47))
+        local navButton = button(nav, "", UDim2.new(1, 0, 0, 31), Color3.fromRGB(40, 43, 52))
         navButton.BackgroundTransparency = 1; navButton:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 6)
         local requestedIcon = tabOptions.Icon
         if not icons[requestedIcon] and not (type(requestedIcon) == "string" and requestedIcon:match("^rbxassetid://%d+$")) and type(requestedIcon) ~= "number" then
@@ -313,7 +383,7 @@ function Library:CreateWindow(options)
         local navIcon = icon(navButton, requestedIcon, UDim2.fromOffset(15, 15), theme.muted)
         navIcon.Position = UDim2.fromOffset(13, 8)
         local navText = label(navButton, tab.Name, UDim2.new(1, -43, 1, 0), theme.muted)
-        navText.Position = UDim2.fromOffset(40, 0); navText.TextSize = 13
+        navText.Position = UDim2.fromOffset(40, 0); navText.TextSize = 13; navText.FontFace = mediumFont
         local page = create("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false,
             BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = theme.dim, CanvasSize = UDim2.new() }, pages)
         bind(window, page:GetPropertyChangedSignal("CanvasPosition"), closePopup)
@@ -360,7 +430,7 @@ function Library:CreateWindow(options)
             local sectionTitle = label(wrapper, string.upper(sectionOptions.Name or "Section"), UDim2.new(1, 0, 0, 21), theme.dim)
             sectionTitle.TextSize = 10; padding(sectionTitle, 0, 0, 0, 13)
             local panel = create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-                BackgroundColor3 = theme.panel, BackgroundTransparency = 0.08, BorderSizePixel = 0 }, wrapper)
+                BackgroundColor3 = theme.panel, BackgroundTransparency = 0.40, BorderSizePixel = 0 }, wrapper)
             corner(panel, 11); stroke(panel); padding(panel, 3, 12, 3, 12); list(panel, 0)
             local function register(object, name)
                 table.insert(section._entries, { object = object, name = tostring(name or "") })
@@ -399,10 +469,10 @@ function Library:CreateWindow(options)
                 opts = opts or {}
                 local container = register(row(), opts.Name or "Toggle")
                 label(container, opts.Name or "Toggle", UDim2.new(1, -47, 1, 0))
-                local track = button(container, "", UDim2.fromOffset(32, 18), Color3.fromRGB(4, 10, 16))
-                track.Position = UDim2.new(1, -32, 0.5, -9); track:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 9)
-                local knob = create("Frame", { Size = UDim2.fromOffset(14, 14), Position = UDim2.fromOffset(2, 2), BackgroundColor3 = theme.muted, BorderSizePixel = 0 }, track)
-                corner(knob, 7)
+                local track = button(container, "", UDim2.fromOffset(34, 20), Color3.fromRGB(4, 10, 16))
+                track.Position = UDim2.new(1, -34, 0.5, -10); track:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 10)
+                local knob = create("Frame", { Size = UDim2.fromOffset(16, 16), Position = UDim2.fromOffset(2, 2), BackgroundColor3 = theme.muted, BorderSizePixel = 0 }, track)
+                corner(knob, 8)
                 local firstRender = true
                 local item = control(opts.Flag, not not opts.Default, function(value)
                     local trackColor = value and theme.accent or Color3.fromRGB(4, 10, 16)

@@ -10,6 +10,8 @@ local Window = Library:CreateWindow({
     Profile = "Default",
     Scope = "Global",
     Footer = "Lifetime",
+    Blur = true,
+    BlurIntensity = 1,
     Keybind = Enum.KeyCode.RightShift,
 })
 local function changed(name)

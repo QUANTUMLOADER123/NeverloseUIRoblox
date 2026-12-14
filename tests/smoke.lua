@@ -31,6 +31,8 @@ function typeof(value)
     return type(value)
 end
 Color3 = { fromRGB = function(r, g, b) return { R = r / 255, G = g / 255, B = b / 255, __color = true } end }
+Font = { new = function(id, weight) return { Family = id, Weight = weight } end,
+    fromEnum = function(font) return { Family = font } end }
 task = { defer = function(fn) fn() end }
 UDim = { new = function(a, b) return { Scale = a, Offset = b } end }
 UDim2 = {
@@ -39,6 +41,16 @@ UDim2 = {
     fromScale = function(x, y) return UDim2.new(x, 0, y, 0) end,
 }
 Vector2 = { new = function(x, y) return { X = x, Y = y } end }
+local vectorMeta = {}
+vectorMeta.__index = function(v, key)
+    if key == "Magnitude" then return math.sqrt(v.X*v.X + v.Y*v.Y + v.Z*v.Z) end
+end
+vectorMeta.__add = function(a, b) return Vector3.new(a.X+b.X, a.Y+b.Y, a.Z+b.Z) end
+vectorMeta.__sub = function(a, b) return Vector3.new(a.X-b.X, a.Y-b.Y, a.Z-b.Z) end
+vectorMeta.__mul = function(a, b) return Vector3.new(a.X*b, a.Y*b, a.Z*b) end
+vectorMeta.__div = function(a, b) return Vector3.new(a.X/b, a.Y/b, a.Z/b) end
+Vector3 = { new = function(x, y, z) return setmetatable({ X = x, Y = y, Z = z }, vectorMeta) end }
+CFrame = { fromMatrix = function(pos, x, y, z) return { Position = pos, XVector = x, YVector = y, ZVector = z } end }
 TweenInfo = { new = function(...) return { ... } end }
 function math.clamp(n, low, high) return math.max(low, math.min(high, n)) end
 function table.find(t, value) for i, v in ipairs(t) do if v == value then return i end end end
@@ -83,12 +95,15 @@ end }
 local input = Instance.new("UserInputService")
 local camera = Instance.new("Camera")
 camera.ViewportSize = { X = 1920, Y = 1080 }
+camera.CFrame = { XVector = Vector3.new(1,0,0), YVector = Vector3.new(0,1,0), ZVector = Vector3.new(0,0,1) }
+camera.ScreenPointToRay = function(_, x, y) return { Origin = Vector3.new(x,y,0), Direction = Vector3.new(0,0,-1) } end
+local runService = { RenderStepped = signal() }
 workspace = Instance.new("Workspace")
 workspace.CurrentCamera = camera
 local tweenService = { Create = function(_, object, _, properties)
     return { Play = function() for key, value in pairs(properties) do object[key] = value end end }
 end }
-local services = { TweenService = tweenService, Players = { LocalPlayer = {} }, UserInputService = input, CoreGui = Instance.new("CoreGui"), Lighting = Instance.new("Lighting") }
+local services = { RunService = runService, TweenService = tweenService, Players = { LocalPlayer = {} }, UserInputService = input, CoreGui = Instance.new("CoreGui"), Lighting = Instance.new("Lighting") }
 game = { GetService = function(_, name) assert(services[name], name); return services[name] end }
 
 local Library = assert(loadfile("src/neverlose.lua"))()
@@ -96,9 +111,36 @@ local externalBlur = Instance.new("BlurEffect")
 externalBlur.Enabled = true
 externalBlur.Parent = services.Lighting
 local window = Library:CreateWindow({ Title = "Test" })
-assert(window.Blur and window.Blur.Enabled and externalBlur.Enabled)
+assert(window.Blur and window.Blur:IsA("DepthOfFieldEffect") and window.Blur.Enabled and externalBlur.Enabled)
+assert(window.Blur.FarIntensity == 0 and window._blurGlass.Material == Enum.Material.Glass)
+runService.RenderStepped:Fire()
+assert(window._blurGlass.Parent == camera and window._blurGlass.Transparency == 0.98)
+local mesh = window._blurGlass:FindFirstChildOfClass("SpecialMesh")
+assert(mesh and math.abs(mesh.Scale.X - (800 - (8 + 1080 * 48 / 2560))) < 0.0001)
+assert(math.abs(mesh.Scale.Y - (600 - (8 + 1080 * 48 / 2560))) < 0.0001)
+window.Root.AbsolutePosition = { X = 200, Y = 100 }
+runService.RenderStepped:Fire()
+assert(window._blurGlass.CFrame.Position.X > 200)
+local camera2 = Instance.new("Camera")
+camera2.ViewportSize = { X = 1600, Y = 900 }
+camera2.CFrame = camera.CFrame
+camera2.ScreenPointToRay = camera.ScreenPointToRay
+workspace.CurrentCamera = camera2
+runService.RenderStepped:Fire()
+assert(window._blurGlass.Parent == camera2 and window.Blur.Enabled)
+workspace.CurrentCamera = camera
+runService.RenderStepped:Fire()
+assert(window._blurGlass.Parent == camera)
+workspace.CurrentCamera = nil
+runService.RenderStepped:Fire()
+assert(not window.Blur.Enabled and window._blurGlass.Transparency == 1)
+workspace.CurrentCamera = camera
+runService.RenderStepped:Fire()
+assert(window.Blur.Enabled and window._blurGlass.Parent == camera)
+assert(window.Root.Size.X.Offset == 800 and window.Root.Size.Y.Offset == 613)
 local tab = window:CreateTab({ Name = "Main", Category = "GENERAL" })
 assert(tab._navIcon:IsA("ImageLabel") and tab._navIcon.Image:find("rbxassetid://", 1, true))
+assert(tab._navText.FontFace.Family == "rbxassetid://12187370747" and tab._navText.FontFace.Weight == Enum.FontWeight.Medium)
 local section = tab:CreateSection({ Name = "Controls", Side = "Right" })
 local calls = 0
 local toggle = section:Toggle({ Flag = "t", Default = true, Callback = function(v) calls = calls + 1; assert(v == false) end })
@@ -131,8 +173,8 @@ assert(firstOption); firstOption.MouseButton1Click:Fire()
 assert(dropdown:Get() == "A" and window._popup == nil and popup.frame._destroyed)
 dropdown:Set("B")
 trigger.MouseButton1Click:Fire(); assert(window._popup)
-window:SetVisible(false); assert(window._popup == nil and window.Blur.Enabled == false)
-window:SetVisible(true); assert(window.Blur.Enabled == true)
+window:SetVisible(false); assert(window._popup == nil and window.Blur.Enabled == false and window._blurGlass.Transparency == 1)
+window:SetVisible(true); runService.RenderStepped:Fire(); assert(window.Blur.Enabled == true and window._blurGlass.Transparency == 0.98)
 assert(externalBlur.Enabled and not externalBlur._destroyed)
 trigger.MouseButton1Click:Fire(); assert(window._popup)
 input.InputBegan:Fire({ UserInputType = Enum.UserInputType.MouseButton1, Position = { X = 2000, Y = 2000 } }, false)
@@ -170,10 +212,14 @@ input.InputBegan:Fire({ KeyCode = Enum.KeyCode.RightShift }, false); assert(wind
 input.InputBegan:Fire({ KeyCode = Enum.KeyCode.RightShift }, false); assert(window.Gui.Enabled == true)
 window:Destroy(); window:Destroy()
 input.InputBegan:Fire({ KeyCode = Enum.KeyCode.G }, false); assert(hits == 2)
-assert(window.Gui._destroyed and window.Blur._destroyed and externalBlur.Enabled and not externalBlur._destroyed)
+assert(window.Gui._destroyed and window.Blur._destroyed and window._blurGlass._destroyed and externalBlur.Enabled and not externalBlur._destroyed)
+runService.RenderStepped:Fire()
 local noBlurWindow = Library:CreateWindow({ Blur = false })
-assert(noBlurWindow.Blur == nil)
+assert(noBlurWindow.Blur == nil and noBlurWindow._blurGlass == nil)
 noBlurWindow:Destroy()
+local zeroBlurWindow = Library:CreateWindow({ BlurIntensity = 0 })
+assert(zeroBlurWindow.Blur == nil)
+zeroBlurWindow:Destroy()
 -- Run the actual example with mocked HttpGet/loadstring, catching regressions
 -- in its API usage as well as in the standalone module.
 game.HttpGet = function(_, url)
