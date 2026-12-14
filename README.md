@@ -1,6 +1,6 @@
 # Neverlose UI for Roblox
 
-Luau UI-библиотека в стиле Neverlose: тёмная панель, голубой акцент, боковая навигация и секции в две колонки. Интерфейс создаётся на клиенте в `gethui()` (если доступен) или `CoreGui`, с запасным вариантом `PlayerGui`. Библиотека не содержит игровых функций. Для точного визуального совпадения с конкретной версией меню нужен её скриншот-референс; пиксельная идентичность не заявляется.
+Luau UI-библиотека по предоставленным скриншотам меню Neverlose CS2: тёмное окно, синяя подсветка, боковая навигация, строка профиля, поиск и две колонки скруглённых секций. Интерфейс создаётся на клиенте в `gethui()` (если доступен) или `CoreGui`, с запасным вариантом `PlayerGui`. Библиотека не содержит игровых функций; подписи в примере демонстрационные. Внешний вид в Roblox и Solara ещё не проверен, поэтому попиксельное совпадение не гарантируется.
 
 ## Файлы
 
@@ -23,8 +23,9 @@ loadstring(game:HttpGet(base .. "/examples/example.lua"))()
 ```lua
 local Library = loadstring(game:HttpGet("https://YOUR_RAW_URL/src/neverlose.lua"))()
 local Window = Library:CreateWindow({
-    Title = "NEVERLOSE",
-    Subtitle = "PRIVATE BUILD",
+    Title = "Neverlose",
+    Subtitle = "Counter-Strike 2",
+    Profile = "Default",
     Keybind = Enum.KeyCode.RightShift, -- скрыть/показать
 })
 local Tab = Window:CreateTab({ Name = "Main", Icon = "◇", Category = "GENERAL" })
@@ -41,20 +42,21 @@ print(Window.Flags.enabled)
 
 ### API
 
-- `Library:CreateWindow({Title, Subtitle, Footer, Keybind})` → окно. `Keybind` по умолчанию `RightShift`. Кнопка × скрывает меню; горячая клавиша открывает его снова. Окно можно перетаскивать за заголовок.
-- `Window:CreateTab({Name, Icon, Category, Description})` → вкладка; `Tab:Select()` выбирает её. `Category` добавляет заголовок в навигацию перед вкладкой.
+- `Library:CreateWindow({Title, Subtitle, LogoText, User, AvatarText, Footer, Profile, Scope, Keybind})` → окно. `Keybind` по умолчанию `RightShift`. Кнопка × скрывает меню; горячая клавиша открывает его снова. Окно можно перетаскивать за заголовок.
+- `Window:CreateTab({Name, Icon, Category})` → вкладка; `Tab:Select()` выбирает её. `Category` добавляет заголовок в навигацию перед вкладкой.
 - `Tab:CreateSection({Name, Side})` → секция. `Side`: `"Left"`/`1` или `"Right"`/`2`.
 - `Section:Label(text)`; `Section:Button({Name, Callback})`.
 - `Section:Toggle({Name, Flag, Default, Callback})`.
 - `Section:Slider({Name, Flag, Min, Max, Step, Default, Suffix, Callback})`.
 - `Section:Dropdown({Name, Flag, Items, Default, Callback})`; `Dropdown:Refresh(items, default)` заменяет список.
 - `Section:Textbox({Name, Flag, Placeholder, Default, Callback})`; callback вызывается при потере фокуса.
+- `Section:Colorpicker({Name, Flag, Default, Callback})`; выбор цвета — кнопка образца и три поля RGB (0–255). Значение — `Color3`.
 - `Section:Keybind({Name, Flag, Default, Callback, Changed})`; `Callback` вызывается при нажатии, `Changed` — при изменении клавиши; Escape при назначении снимает привязку.
-- Для Toggle, Slider, Dropdown, Textbox и Keybind доступны `:Get()` и `:Set(value, silent)`. `silent = true` подавляет callback. Начальные значения устанавливаются без вызова callback.
+- Для Toggle, Slider, Dropdown, Textbox, Colorpicker и Keybind доступны `:Get()` и `:Set(value, silent)`. `silent = true` подавляет callback. Начальные значения устанавливаются без вызова callback.
 - Значения с `Flag` доступны в `Window.Flags` и `Library.Flags`; имена флагов должны быть уникальны. `Window:SetVisible(boolean)`, `Window:Toggle()`, `Window:Destroy()` управляют окном.
 
-Интерфейс не сохраняет конфигурацию на диск и не выполняет действия за элементы — прикрепите собственную логику в callbacks.
+Поле поиска фильтрует элементы по названию. `Window:SetProfile(name)` меняет подпись профиля в верхней строке; сама строка профиля и подпись Global не управляют конфигурациями. Интерфейс не сохраняет конфигурацию на диск и не выполняет действия за элементы — прикрепите собственную логику в callbacks.
 
 ## Проверка
 
-`tests/smoke.lua` запускается из корня обычным Lua 5.3+ (`lua tests/smoke.lua`). Это проверка API на минимальных заглушках Roblox, а не проверка внешнего вида или совместимости в Solara.
+`tests/smoke.lua` запускается из корня обычным Lua 5.3+ (`lua tests/smoke.lua`). Тест проверяет API, фильтр поиска и запуск примера на минимальных заглушках Roblox; он не проверяет внешний вид или совместимость в Solara.

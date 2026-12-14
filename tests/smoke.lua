@@ -25,8 +25,13 @@ Enum = setmetatable({}, { __index = function(t, typeName)
     rawset(t, typeName, enumType)
     return enumType
 end })
-function typeof(value) return type(value) == "table" and value.__enum and "EnumItem" or type(value) end
-Color3 = { fromRGB = function(r, g, b) return { r, g, b } end }
+function typeof(value)
+    if type(value) == "table" and value.__enum then return "EnumItem" end
+    if type(value) == "table" and value.__color then return "Color3" end
+    return type(value)
+end
+Color3 = { fromRGB = function(r, g, b) return { R = r / 255, G = g / 255, B = b / 255, __color = true } end }
+task = { defer = function(fn) fn() end }
 UDim = { new = function(a, b) return { Scale = a, Offset = b } end }
 UDim2 = {
     new = function(a, b, c, d) return { X = UDim.new(a, b), Y = UDim.new(c, d) } end,
@@ -67,9 +72,12 @@ local instanceMeta = {
         if self._signals[key] then self._signals[key]:Fire() end
     end,
 }
+local instances = {}
 Instance = { new = function(class)
-    return setmetatable({ _class = class, _children = {}, _signals = {}, _events = {},
-        _props = { Enabled = true, AbsoluteContentSize = { Y = 0 }, AbsolutePosition = { X = 0 }, AbsoluteSize = { X = 100 } } }, instanceMeta)
+    local object = setmetatable({ _class = class, _children = {}, _signals = {}, _events = {},
+        _props = { Enabled = true, Visible = true, AbsoluteContentSize = { Y = 0 }, AbsolutePosition = { X = 0 }, AbsoluteSize = { X = 100 } } }, instanceMeta)
+    table.insert(instances, object)
+    return object
 end }
 local input = Instance.new("UserInputService")
 local camera = Instance.new("Camera")
@@ -101,6 +109,22 @@ dropdown:Refresh({ "C", "D" }, "C"); assert(dropdown:Get() == "C")
 dropdown:Refresh({ "E" }); assert(dropdown:Get() == nil)
 local textbox = section:Textbox({ Flag = "text", Default = "abc" })
 textbox:Set(42); assert(textbox:Get() == "42" and window.Flags.text == "42")
+local color = section:Colorpicker({ Name = "Tint", Flag = "tint", Default = Color3.fromRGB(10, 20, 30) })
+assert(math.floor(color:Get().R * 255 + 0.5) == 10)
+color:Set(Color3.fromRGB(60, 70, 80))
+assert(math.floor(window.Flags.tint.B * 255 + 0.5) == 80)
+color:Set("invalid"); assert(math.floor(color:Get().R * 255 + 0.5) == 60)
+local search
+for _, object in ipairs(instances) do
+    if object:IsA("TextBox") and object.PlaceholderText == "⌕  Search" then search = object end
+end
+assert(search)
+search.Text = "tint"
+assert(section._wrapper.Visible == true)
+for _, entry in ipairs(section._entries) do assert(entry.object.Visible == (entry.name == "Tint")) end
+search.Text = "not-a-control"; assert(section._wrapper.Visible == false)
+search.Text = ""; assert(section._wrapper.Visible == true)
+window:SetProfile("Test profile")
 local hits = 0
 local keybind = section:Keybind({ Flag = "key", Default = Enum.KeyCode.F, Callback = function() hits = hits + 1 end })
 input.InputBegan:Fire({ KeyCode = Enum.KeyCode.F }, false); assert(hits == 1)
@@ -112,4 +136,16 @@ input.InputBegan:Fire({ KeyCode = Enum.KeyCode.RightShift }, false); assert(wind
 window:Destroy(); window:Destroy()
 input.InputBegan:Fire({ KeyCode = Enum.KeyCode.G }, false); assert(hits == 2)
 assert(window.Gui._destroyed)
+-- Run the actual example with mocked HttpGet/loadstring, catching regressions
+-- in its API usage as well as in the standalone module.
+game.HttpGet = function(_, url)
+    assert(url:find("/src/neverlose.lua", 1, true))
+    return "mock-library-source"
+end
+loadstring = function(source)
+    assert(source == "mock-library-source")
+    return assert(loadfile("src/neverlose.lua"))
+end
+assert(loadfile("examples/example.lua"))()
+assert(#services.CoreGui._children >= 2)
 print("Smoke tests passed")
