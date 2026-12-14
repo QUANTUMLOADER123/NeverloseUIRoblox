@@ -23,7 +23,7 @@ local function changed(name)
 end
 
 -- This page mirrors the layout of the provided Rage screenshot.
-local Rage = Window:CreateTab({ Name = "Rage", Icon = "crosshair", Category = "Aimbot" })
+local Rage = Window:CreateTab({ Name = "Rage", Icon = "crosshair", Category = "AIMBOT" })
 local Main = Rage:CreateSection({ Name = "Main", Side = "Left" })
 Main:Toggle({ Name = "Enabled", Flag = "rage_enabled", Default = true, Callback = changed("Enabled") })
 Main:Toggle({ Name = "Silent Aim", Flag = "silent_aim", Default = true, Callback = changed("Silent Aim") })
@@ -70,7 +70,7 @@ Trigger:Toggle({ Name = "Enabled", Flag = "trigger", Callback = changed("Trigger
 Trigger:Slider({ Name = "Hit Chance", Flag = "trigger_chance", Min = 0, Max = 100, Default = 80, Suffix = "%", Callback = changed("Hit Chance") })
 Trigger:Slider({ Name = "Reaction Time", Flag = "reaction", Min = 0, Max = 500, Default = 0, Suffix = "ms", Callback = changed("Reaction") })
 
-local Visuals = Window:CreateTab({ Name = "Visuals", Icon = "image", Category = "Common" })
+local Visuals = Window:CreateTab({ Name = "Visuals", Icon = "image", Category = "COMMON" })
 local PlayersPage = Visuals:CreateSubTab({ Name = "Players", Icon = "user" })
 local Enemy = PlayersPage:CreateSection({ Name = "Enemy", Side = "Left" })
 Enemy:Toggle({ Name = "Enabled", Flag = "players_enabled", Default = false, Callback = changed("Players") })
@@ -108,6 +108,8 @@ local Misc = Window:CreateTab({ Name = "Miscellaneous", Icon = "sliders-horizont
 local Menu = Misc:CreateSection({ Name = "Menu", Side = "Left" })
 Menu:Label("Right Shift opens or hides the menu")
 Menu:Button({ Name = "Unload interface", Callback = function() Window:Destroy() end })
+local Extensions = Window:CreateTab({ Name = "Extensions", Icon = "puzzle", Category = "EXTENSIONS" })
+Extensions:CreateSection({ Name = "Extensions", Side = "Left" }):Label("Add your own scripts here")
 
 -- Open the Players page shown in the reference by default.
 PlayersPage:Select()

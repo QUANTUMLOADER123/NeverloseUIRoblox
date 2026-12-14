@@ -120,6 +120,18 @@ local services = { RunService = runService, TweenService = tweenService, Players
 game = { GetService = function(_, name) assert(services[name], name); return services[name] end }
 
 local Library = assert(loadfile("src/neverlose.lua"))()
+-- These assertions correspond to menu_core.h and players_ui.h, with the
+-- supplied Noto Sans FreeType metrics at scale 1; they are not render tests.
+local metrics = Library._reference
+assert(metrics.width == 800 and metrics.height == 613 and metrics.sidebar == 170 and metrics.header == 55)
+assert(metrics.fontHeight == 18 and metrics.headingHeight == 14 and metrics.rowHeight == 24)
+assert(metrics.groupWidth == 296.5 and metrics.innerWidth == 268.5 and metrics.selectWidth == 134)
+assert(metrics.cardHeight(3) == 116 and metrics.cardHeight(7) == 272)
+assert(metrics.header + metrics.groupTop + metrics.headingHeight + 5 == 89)
+assert(metrics.header + metrics.groupTop + metrics.headingHeight + 5 + metrics.cardHeight(3) + metrics.groupGap == 220)
+assert(metrics.preview.x == 490 and metrics.preview.toolbarY == 66)
+assert(metrics.preview.childY == 95 and metrics.preview.childWidth == 294 and metrics.preview.childHeight == 507)
+assert(metrics.preview.boxX == 550 and metrics.preview.boxY == 130 and metrics.preview.boxWidth == 174 and metrics.preview.boxHeight == 387)
 local externalBlur = Instance.new("BlurEffect")
 externalBlur.Enabled = true
 externalBlur.Parent = services.Lighting
@@ -197,7 +209,7 @@ preview:SetName("Other"); preview:SetStatus("75 HP"); preview:SetDetails("VISIBL
 preview:Destroy(); preview:Destroy(); assert(preview.Frame._destroyed and not preview:SetModel(source))
 local boxedPreview = nested:CreatePreview({ ESPBox = true })
 local espBox = boxedPreview.Frame:FindFirstChild("ESPBox")
-assert(espBox and espBox.Position.X.Offset == 61 and espBox.Position.Y.Offset == 63)
+assert(espBox and espBox.Position.X.Offset == 60 and espBox.Position.Y.Offset == 64)
 assert(espBox:FindFirstChild("HealthBar") and espBox:FindFirstChild("ArmorBar"))
 boxedPreview:Destroy()
 local player = services.Players.LocalPlayer
@@ -224,6 +236,15 @@ assert(cloneCount == 2)
 player.Character, player.CharacterAdded, player.CharacterAppearanceLoaded = nil, nil, nil
 tab:Select()
 local section = tab:CreateSection({ Name = "Controls", Side = "Right" })
+assert(section._wrapper.Parent.Position.X.Offset == 318.5 and section._wrapper.Parent.Position.Y.Offset == 15)
+local panel
+for _, child in ipairs(section._wrapper:GetChildren()) do
+    if child:IsA("Frame") then panel = child end
+end
+assert(panel)
+local panelPadding, panelLayout = panel:FindFirstChildOfClass("UIPadding"), panel:FindFirstChildOfClass("UIListLayout")
+assert(panelPadding.PaddingTop.Offset == 7 and panelPadding.PaddingBottom.Offset == 7 and panelPadding.PaddingLeft.Offset == 14)
+assert(panelLayout.Padding.Offset == 15)
 local calls = 0
 local toggle = section:Toggle({ Flag = "t", Default = true, Callback = function(v) calls = calls + 1; assert(v == false) end })
 assert(toggle:Get() == true and window.Flags.t == true and calls == 0)
@@ -233,14 +254,19 @@ toggle:Set(true, true)
 assert(calls == 1)
 local slider = section:Slider({ Flag = "s", Min = 0, Max = 10, Step = 2, Default = 5 })
 assert(slider:Get() == 6)
+local sliderRow = section._entries[#section._entries].object
+local sliderHit, sliderValue = sliderRow:FindFirstChild("SliderHit"), sliderRow:FindFirstChild("SliderValue")
+assert(sliderHit and sliderValue and sliderHit.Position.X.Offset == -134 and sliderValue.Size.Y.Offset == 24)
+sliderValue.TextBounds = { X = 40, Y = 12 }
+assert(sliderValue.Size.X.Offset == 52 and sliderHit.Size.X.Offset == 70)
 slider:Set(50); assert(slider:Get() == 10)
 slider:Set(-5); assert(slider:Get() == 0)
 local dropdown = section:Dropdown({ Flag = "d", Items = { "A", "B" }, Default = "B" })
 assert(dropdown:Get() == "B")
 local trigger
 for _, object in ipairs(instances) do if object.Name == "DropdownButton" then trigger = object end end
-assert(trigger and trigger.Position.X.Scale == 0.5 and trigger.Size.X.Scale == 0.5)
-assert(section._entries[1].object.Size.Y.Offset == 39)
+assert(trigger and trigger.Position.X.Scale == 1 and trigger.Position.X.Offset == -134 and trigger.Size.X.Offset == 134)
+assert(section._entries[1].object.Size.Y.Offset == 24)
 assert(not section._entries[1].separator.Visible and section._entries[2].separator.Visible)
 local controlLabel
 for _, child in ipairs(section._entries[1].object:GetChildren()) do if child:IsA("TextLabel") then controlLabel = child end end
@@ -274,12 +300,15 @@ dropdown:Refresh({ "E" }); assert(dropdown:Get() == nil)
 local swatchColor = Color3.fromRGB(100, 150, 200)
 local tintToggle = section:Toggle({ Name = "Tint toggle", Color = swatchColor, ColorFlag = "swatch" })
 assert(tintToggle:GetColor() == swatchColor and window.Flags.swatch == swatchColor)
-assert(tintToggle:Get() == false and section._entries[#section._entries].object.Size.Y.Offset == 39)
+assert(tintToggle:Get() == false and section._entries[#section._entries].object.Size.Y.Offset == 24)
 local offTrack
 for _, child in ipairs(section._entries[#section._entries].object:GetChildren()) do
-    if child:IsA("TextButton") and child.Size.X.Offset == 34 then offTrack = child end
+    if child:IsA("TextButton") and child.Size.X.Offset == 32 then offTrack = child end
 end
 assert(offTrack and offTrack.BackgroundColor3.G < 0.1)
+local toggleRowHit = section._entries[#section._entries].object:FindFirstChild("ToggleRowHit")
+assert(toggleRowHit); toggleRowHit.MouseButton1Click:Fire(); assert(tintToggle:Get() == true)
+toggleRowHit.MouseButton1Click:Fire(); assert(tintToggle:Get() == false)
 local swatch
 for _, object in ipairs(instances) do if object.Name == "ColorSwatch" then swatch = object end end
 assert(swatch and swatch.Size.X.Offset == 16 and swatch.Size.Y.Offset == 16); swatch.MouseButton1Click:Fire()
@@ -301,6 +330,9 @@ for _, child in ipairs(dropdownRow:GetChildren()) do
 end
 assert(colorButton and dropdownButton and colorButton.Position.X.Scale == dropdownButton.Position.X.Scale)
 assert(colorButton.Position.X.Offset + colorButton.Size.X.Offset <= dropdownButton.Position.X.Offset - 6)
+local dropdownRowHit = dropdownRow:FindFirstChild("DropdownRowHit")
+assert(dropdownRowHit); dropdownRowHit.MouseButton1Click:Fire(); assert(window._popup)
+dropdownRowHit.MouseButton1Click:Fire(); assert(not window._popup)
 tintDropdown:SetColor(Color3.fromRGB(1, 2, 3)); assert(math.floor(window.Flags.model_color.B * 255 + 0.5) == 3)
 local textbox = section:Textbox({ Flag = "text", Default = "abc" })
 textbox:Set(42); assert(textbox:Get() == "42" and window.Flags.text == "42")
