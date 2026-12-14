@@ -186,6 +186,12 @@ assert(source.Archivable == false and clonedScript._destroyed and clonedPart.Anc
 assert(preview._model == modelClone and preview.Viewport.CurrentCamera.CFrame ~= nil)
 assert(animator._destroyed and joint.Transform.value == 0 and limb.CFrame.value == 12 and limb.Anchored)
 assert(preview.Viewport.Position.Y.Offset == 90 and preview.Viewport.Size.Y.Offset == -130)
+local oldCameraFrame = preview.Viewport.CurrentCamera.CFrame
+preview.Viewport.AbsoluteSize = { X = 60, Y = 344 }
+assert(preview.Viewport.CurrentCamera.CFrame ~= oldCameraFrame)
+assert(preview.Viewport.CurrentCamera.CFrame.Position.Z < oldCameraFrame.Position.Z)
+preview.Viewport.AbsoluteSize = { X = 0, Y = 0 }
+assert(preview.Viewport.CurrentCamera.CFrame ~= nil)
 preview:SetModel(nil); assert(modelClone._destroyed and preview._model == nil)
 preview:SetName("Other"); preview:SetStatus("75 HP"); preview:SetDetails("VISIBLE")
 preview:Destroy(); preview:Destroy(); assert(preview.Frame._destroyed and not preview:SetModel(source))
@@ -228,7 +234,11 @@ local dropdown = section:Dropdown({ Flag = "d", Items = { "A", "B" }, Default = 
 assert(dropdown:Get() == "B")
 local trigger
 for _, object in ipairs(instances) do if object.Name == "DropdownButton" then trigger = object end end
-assert(trigger)
+assert(trigger and trigger.Position.X.Scale == 0.5 and trigger.Size.X.Scale == 0.5)
+assert(section._entries[1].object.Size.Y.Offset == 39)
+local controlLabel
+for _, child in ipairs(section._entries[1].object:GetChildren()) do if child:IsA("TextLabel") then controlLabel = child end end
+assert(controlLabel and controlLabel.TextSize == 16)
 trigger.MouseButton1Click:Fire()
 assert(window._popup and window._popup.frame.Name == "DropdownPopup")
 assert(window._popup.frame.Parent.Name == "PopupLayer")
@@ -266,7 +276,7 @@ end
 assert(offTrack and offTrack.BackgroundColor3.G < 0.1)
 local swatch
 for _, object in ipairs(instances) do if object.Name == "ColorSwatch" then swatch = object end end
-assert(swatch); swatch.MouseButton1Click:Fire()
+assert(swatch and swatch.Size.X.Offset == 16 and swatch.Size.Y.Offset == 16); swatch.MouseButton1Click:Fire()
 assert(window._popup and window._popup.frame.Name == "ColorPalette")
 local palette
 for _, child in ipairs(window._popup.frame._children) do if child:IsA("ScrollingFrame") then palette = child end end
@@ -277,6 +287,14 @@ assert(chip); chip.MouseButton1Click:Fire()
 assert(window._popup == nil and tintToggle:GetColor() ~= swatchColor and window.Flags.swatch == tintToggle:GetColor())
 local tintDropdown = section:Dropdown({ Name = "Model", Items = { "Off", "On" }, Color = swatchColor, ColorFlag = "model_color" })
 assert(tintDropdown:GetColor() == swatchColor and window.Flags.model_color == swatchColor)
+local dropdownRow = section._entries[#section._entries].object
+local colorButton, dropdownButton
+for _, child in ipairs(dropdownRow:GetChildren()) do
+    if child.Name == "ColorSwatch" then colorButton = child end
+    if child.Name == "DropdownButton" then dropdownButton = child end
+end
+assert(colorButton and dropdownButton and colorButton.Position.X.Scale == dropdownButton.Position.X.Scale)
+assert(colorButton.Position.X.Offset + colorButton.Size.X.Offset <= dropdownButton.Position.X.Offset - 6)
 tintDropdown:SetColor(Color3.fromRGB(1, 2, 3)); assert(math.floor(window.Flags.model_color.B * 255 + 0.5) == 3)
 local textbox = section:Textbox({ Flag = "text", Default = "abc" })
 textbox:Set(42); assert(textbox:Get() == "42" and window.Flags.text == "42")

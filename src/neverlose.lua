@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "3.2.0", Flags = {} }
+local Library = { Version = "3.3.0", Flags = {} }
 -- Dark palette and metrics adapted from the supplied menu reference.
 local theme = {
     background = Color3.fromRGB(5, 8, 15),
@@ -15,7 +15,7 @@ local theme = {
     border = Color3.fromRGB(40, 42, 52),
     separator = Color3.fromRGB(27, 28, 34),
     accent = Color3.fromRGB(79, 125, 255),
-    text = Color3.fromRGB(242, 242, 242),
+    text = Color3.fromRGB(214, 214, 219),
     muted = Color3.fromRGB(164, 164, 169),
     dim = Color3.fromRGB(102, 104, 113),
 }
@@ -59,13 +59,13 @@ local function list(object, gap)
 end
 local function label(parent, text, size, color)
     return create("TextLabel", { BackgroundTransparency = 1, Size = size, Text = tostring(text or ""),
-        TextColor3 = color or theme.text, TextSize = 13, Font = Enum.Font.BuilderSans,
+        TextColor3 = color or theme.text, TextSize = 16, Font = Enum.Font.BuilderSans,
         TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, parent)
 end
 local function button(parent, text, size, color)
     local object = create("TextButton", { AutoButtonColor = false, BackgroundColor3 = color or theme.control,
         BorderSizePixel = 0, Size = size, Text = text or "", TextColor3 = theme.text,
-        TextSize = 12, Font = Enum.Font.BuilderSans }, parent)
+        TextSize = 15, Font = Enum.Font.BuilderSans }, parent)
     corner(object, 4)
     return object
 end
@@ -249,11 +249,11 @@ function Library:CreateWindow(options)
     local logoText = label(logo, options.LogoText or "NL", UDim2.fromScale(1, 1), Color3.fromRGB(225, 242, 255))
     logoText.TextXAlignment = Enum.TextXAlignment.Center; logoText.FontFace = semiboldFont; logoText.TextSize = 15
     local brand = label(sidebar, options.Title or "Neverlose", UDim2.new(1, -67, 0, 21), theme.text)
-    brand.Position = UDim2.fromOffset(60, 12); brand.FontFace = semiboldFont; brand.TextSize = 14
+    brand.Position = UDim2.fromOffset(60, 12); brand.FontFace = semiboldFont; brand.TextSize = 16
     local subbrand = label(sidebar, options.Subtitle or "Counter-Strike 2", UDim2.new(1, -67, 0, 14), theme.dim)
-    subbrand.Position = UDim2.fromOffset(60, 31); subbrand.TextSize = 9
+    subbrand.Position = UDim2.fromOffset(60, 31); subbrand.TextSize = 11
     create("Frame", { Position = UDim2.fromOffset(10, 55), Size = UDim2.new(1, -20, 0, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, sidebar)
-    local nav = create("ScrollingFrame", { Position = UDim2.fromOffset(10, 65), Size = UDim2.new(1, -20, 1, -130),
+    local nav = create("ScrollingFrame", { Position = UDim2.fromOffset(10, 55), Size = UDim2.new(1, -20, 1, -120),
         BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 2, ScrollBarImageColor3 = theme.dim, CanvasSize = UDim2.new() }, sidebar)
     local navLayout = list(nav, 5)
     local function updateNav() nav.CanvasSize = UDim2.fromOffset(0, navLayout.AbsoluteContentSize.Y + 4) end
@@ -273,30 +273,30 @@ function Library:CreateWindow(options)
         corner(avatarImage, 17); avatarText.Visible = false
     end
     local user = label(sidebar, options.User or (Players.LocalPlayer and Players.LocalPlayer.Name) or "User", UDim2.new(1, -75, 0, 19))
-    user.Position = UDim2.new(0, 57, 1, -51); user.TextSize = 12
+    user.Position = UDim2.new(0, 57, 1, -51); user.TextSize = 15
     local footer = label(sidebar, options.Footer or "Lifetime", UDim2.new(1, -75, 0, 15), theme.dim)
-    footer.Position = UDim2.new(0, 57, 1, -33); footer.TextSize = 10
+    footer.Position = UDim2.new(0, 57, 1, -33); footer.TextSize = 12
     local userArrow = icon(sidebar, "chevron-right", UDim2.fromOffset(14, 14), theme.text)
     userArrow.Position = UDim2.new(1, -24, 1, -41)
 
     -- Compact profile bar. Search filters controls in every tab.
     local header = create("Frame", { Position = UDim2.fromOffset(170, 0), Size = UDim2.new(1, -170, 0, 55), BackgroundTransparency = 1, Active = true }, root)
-    local profile = create("Frame", { Position = UDim2.fromOffset(16, 14), Size = UDim2.fromOffset(172, 32), BackgroundColor3 = theme.background, BorderSizePixel = 0 }, header)
+    local profile = create("Frame", { Position = UDim2.fromOffset(16, 14), Size = UDim2.fromOffset(125, 32), BackgroundColor3 = theme.background, BorderSizePixel = 0 }, header)
     corner(profile, 5); profile.BackgroundTransparency = 1
     local saveIcon = icon(profile, "save", UDim2.fromOffset(14, 14), theme.text); saveIcon.Position = UDim2.fromOffset(10, 9)
     -- The reference has a flat profile selector, without an outlined box.
-    local profileText = label(profile, options.Profile or "Default", UDim2.new(1, -55, 1, 0), theme.text)
-    profileText.Position = UDim2.fromOffset(43, 0); profileText.TextSize = 12
+    local profileText = label(profile, options.Profile or "Default", UDim2.new(1, -68, 1, 0), theme.text)
+    profileText.Position = UDim2.fromOffset(43, 0); profileText.TextSize = 15
     local profileArrow = icon(profile, "chevron-down", UDim2.fromOffset(13, 13), theme.muted); profileArrow.Position = UDim2.new(1, -20, 0.5, -6)
     local scope = create("Frame", { Position = UDim2.fromOffset(199, 14), Size = UDim2.fromOffset(78, 32), BackgroundColor3 = theme.background, BorderSizePixel = 0 }, header)
     corner(scope, 5); stroke(scope)
     scope.Visible = options.ShowScope ~= false
     local scopeText = label(scope, options.Scope or "Global", UDim2.new(1, -29, 1, 0), theme.muted)
-    scopeText.Position = UDim2.fromOffset(10, 0); scopeText.TextSize = 12
+    scopeText.Position = UDim2.fromOffset(10, 0); scopeText.TextSize = 15
     local scopeArrow = icon(scope, "chevron-down", UDim2.fromOffset(12, 12), theme.muted); scopeArrow.Position = UDim2.new(1, -19, 0.5, -6)
     local search = create("TextBox", { Position = UDim2.new(1, -139, 0, 15), Size = UDim2.fromOffset(104, 30),
         BackgroundColor3 = theme.background, BorderSizePixel = 0, TextColor3 = theme.text, PlaceholderColor3 = theme.muted,
-        PlaceholderText = "Search", Text = "", TextSize = 12, Font = Enum.Font.BuilderSans, ClearTextOnFocus = false,
+        PlaceholderText = "Search", Text = "", TextSize = 15, Font = Enum.Font.BuilderSans, ClearTextOnFocus = false,
         TextXAlignment = Enum.TextXAlignment.Left }, header)
     search.Name = "SearchInput"
     corner(search, 5); padding(search, 0, 6, 0, 8)
@@ -395,7 +395,7 @@ function Library:CreateWindow(options)
             window._navOrder = (window._navOrder or 0) + 10000
             local category = label(nav, string.upper(tabOptions.Category), UDim2.new(1, -10, 0, 24), theme.dim)
             category.LayoutOrder = window._navOrder
-            category.TextSize = 9; padding(category, 7, 0, 0, 8)
+            category.TextSize = 11; padding(category, 7, 0, 0, 8)
         end
         local navSlot = create("Frame", { Name = "TabSlot", Size = UDim2.new(1, 0, 0, 31), BackgroundTransparency = 1,
             Visible = parentTab == nil or parentTab._expanded }, nav)
@@ -416,7 +416,7 @@ function Library:CreateWindow(options)
         local navIcon = icon(navButton, requestedIcon, UDim2.fromOffset(15, 15), theme.muted)
         navIcon.Position = UDim2.fromOffset(13, 8)
         local navText = label(navButton, tab.Name, UDim2.new(1, -43, 1, 0), theme.muted)
-        navText.Position = UDim2.fromOffset(40, 0); navText.TextSize = 13; navText.FontFace = mediumFont
+        navText.Position = UDim2.fromOffset(40, 0); navText.TextSize = 16; navText.FontFace = mediumFont
         local page = create("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false,
             BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = theme.dim, CanvasSize = UDim2.new() }, pages)
         bind(window, page:GetPropertyChangedSignal("CanvasPosition"), closePopup)
@@ -480,10 +480,20 @@ function Library:CreateWindow(options)
             local side = previewOptions.Side
             local column = columns[(side == "Left" or side == "left" or side == 1) and 1 or 2]
             local holder = create("Frame", { Name = "CharacterPreview", Size = UDim2.new(1, -2, 0, previewOptions.Height or 474), BackgroundTransparency = 1 }, column)
-            local heading = label(holder, previewOptions.Title or "ENEMIES", UDim2.fromOffset(83, 24), accent)
-            heading.Position = UDim2.new(0.5, -75, 0, -8); heading.TextSize = 12; heading.FontFace = semiboldFont
-            heading.TextXAlignment = Enum.TextXAlignment.Center
-            heading.BackgroundTransparency = 0.15; heading.BackgroundColor3 = Color3.fromRGB(19, 22, 22); corner(heading, 5)
+            local heading = label(holder, previewOptions.Title or "Enemies", UDim2.fromOffset(83, 24), accent)
+            heading.Position = UDim2.new(0.5, -75, 0, -8); heading.TextSize = 15; heading.FontFace = mediumFont
+            padding(heading, 0, 3, 0, 22)
+            heading.BackgroundTransparency = 0.5; heading.BackgroundColor3 = Color3.fromRGB(35, 37, 39); corner(heading, 5)
+            local headingIcon = icon(holder, "user", UDim2.fromOffset(13, 13), accent)
+            headingIcon.Position = UDim2.new(0.5, -70, 0, -3)
+            -- Reference toolbar decorations; these are not game features.
+            local teammateIcon = icon(holder, "user", UDim2.fromOffset(14, 14), theme.text)
+            teammateIcon.Position = UDim2.new(0.5, 16, 0, -3)
+            create("Frame", { Position = UDim2.new(0.5, 39, 0, -3), Size = UDim2.fromOffset(1, 14), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, holder)
+            local configureIcon = icon(holder, "settings", UDim2.fromOffset(14, 14), theme.text)
+            configureIcon.Position = UDim2.new(0.5, 48, 0, -3)
+            local expandIcon = icon(holder, "sliders-horizontal", UDim2.fromOffset(14, 14), theme.text)
+            expandIcon.Position = UDim2.new(0.5, 72, 0, -3)
             local scene = create("ViewportFrame", { Name = "Viewport", Position = UDim2.new(0, 50, 0, 90),
                 Size = UDim2.new(1, -95, 1, -130), BackgroundTransparency = 1, BorderSizePixel = 0,
                 Ambient = Color3.fromRGB(185, 185, 195), LightColor = Color3.fromRGB(255, 255, 255),
@@ -503,6 +513,21 @@ function Library:CreateWindow(options)
             local details = label(holder, previewOptions.Details or "HK\nARMOR\nSCOPED\nPING", UDim2.fromOffset(43, 72), theme.muted)
             details.Position = UDim2.new(1, -43, 0, 95); details.TextSize = 9; details.TextYAlignment = Enum.TextYAlignment.Top
             local preview = { Frame = holder, Viewport = scene, _model = nil, _connections = {}, _destroyed = false }
+            function preview:_fitModel()
+                if self._destroyed or not self._model then return end
+                pcall(function()
+                    local bounds, size = self._model:GetBoundingBox()
+                    local center = bounds.Position
+                    local width, height = scene.AbsoluteSize.X, scene.AbsoluteSize.Y
+                    -- A hidden or not-yet-laid-out page can initially report zero.
+                    -- The AbsoluteSize listener refits once Roblox has laid it out.
+                    local aspect = width > 0 and height > 0 and width / height or 199 / 344
+                    local distance = math.max(size.Y, size.X / math.max(aspect, 0.1), size.Z) / (2 * math.tan(math.rad(camera.FieldOfView / 2))) * 1.10
+                    local forward = self._model:GetPivot().LookVector
+                    camera.CFrame = CFrame.lookAt(center + forward * distance, center)
+                end)
+            end
+            table.insert(preview._connections, bind(window, scene:GetPropertyChangedSignal("AbsoluteSize"), function() preview:_fitModel() end))
             function preview:SetModel(source)
                 if self._destroyed then return false end
                 if self._model then self._model:Destroy(); self._model = nil end
@@ -547,15 +572,9 @@ function Library:CreateWindow(options)
                         end
                     end
                     clone.Parent = world
-                    local bounds, size = clone:GetBoundingBox()
-                    local center = bounds.Position
-                    local aspect = scene.AbsoluteSize.Y > 0 and scene.AbsoluteSize.X / scene.AbsoluteSize.Y or 1
-                    local distance = math.max(size.Y, size.X / math.max(aspect, 0.1), size.Z) / (2 * math.tan(math.rad(camera.FieldOfView / 2))) * 1.10
-                    local forward = clone:GetPivot().LookVector
-                    camera.CFrame = CFrame.lookAt(center + forward * distance, center)
                 end)
                 if not success then clone:Destroy(); return false end
-                self._model = clone; placeholder.Visible = false
+                self._model = clone; self:_fitModel(); placeholder.Visible = false
                 return true
             end
             function preview:SetVisible(visible) if not self._destroyed then holder.Visible = not not visible end end
@@ -590,10 +609,11 @@ function Library:CreateWindow(options)
             section._wrapper = wrapper
             list(wrapper, 0)
             local sectionTitle = label(wrapper, string.upper(sectionOptions.Name or "Section"), UDim2.new(1, 0, 0, 21), theme.dim)
-            sectionTitle.TextSize = 10; padding(sectionTitle, 0, 0, 0, 13)
+            sectionTitle.TextSize = 12; padding(sectionTitle, 0, 0, 0, 14)
             local panel = create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-                BackgroundColor3 = theme.panel, BackgroundTransparency = 0.18, BorderSizePixel = 0 }, wrapper)
-            corner(panel, 7); padding(panel, 0, 12, 0, 12); list(panel, 0)
+                BackgroundColor3 = Color3.fromRGB(21, 21, 29), BackgroundTransparency = 0.294, BorderSizePixel = 0 }, wrapper)
+            corner(panel, 15); local panelStroke = stroke(panel, Color3.fromRGB(60, 60, 60)); panelStroke.Transparency = 0.765
+            padding(panel, 0, 14, 0, 14); list(panel, 0)
             local function register(object, name)
                 table.insert(section._entries, { object = object, name = tostring(name or "") })
                 if search.Text ~= "" then applySearch() end
@@ -605,12 +625,12 @@ function Library:CreateWindow(options)
             end
             -- Optional color swatch beside a toggle/dropdown. Clicking it opens
             -- a small palette; color changes are local UI state and callbacks.
-            local function attachColor(container, opts, rightOffset, item)
+            local function attachColor(container, opts, rightOffset, item, dropdown)
                 if typeof(opts.Color) ~= "Color3" then return end
                 local selectedColor = opts.Color
-                local swatch = button(container, "", UDim2.fromOffset(14, 14), selectedColor)
+                local swatch = button(container, "", UDim2.fromOffset(16, 16), selectedColor)
                 swatch.Name = "ColorSwatch"
-                swatch.Position = UDim2.new(1, -rightOffset, 0.5, -7)
+                swatch.Position = dropdown and UDim2.new(0.5, -22, 0.5, -8) or UDim2.new(1, -rightOffset, 0.5, -8)
                 swatch:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 5)
                 function item:GetColor() return selectedColor end
                 function item:SetColor(value, silent)
@@ -710,7 +730,7 @@ function Library:CreateWindow(options)
                 label(container, opts.Name or "Slider", UDim2.new(1, -145, 1, 0))
                 local valueText = label(container, "", UDim2.fromOffset(46, 22), theme.text)
                 valueText.Position = UDim2.new(1, -46, 0.5, -11); valueText.TextXAlignment = Enum.TextXAlignment.Center
-                valueText.TextSize = 11; valueText.BackgroundTransparency = 0; valueText.BackgroundColor3 = theme.control; corner(valueText, 5)
+                valueText.TextSize = 14; valueText.BackgroundTransparency = 0; valueText.BackgroundColor3 = theme.control; corner(valueText, 5)
                 local hit = button(container, "", UDim2.fromOffset(83, 24), theme.panel)
                 hit.Position = UDim2.new(1, -140, 0.5, -12)
                 local bar = create("Frame", { Position = UDim2.new(0, 0, 0.5, -2), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = Color3.fromRGB(28, 33, 44), BorderSizePixel = 0 }, hit)
@@ -744,12 +764,12 @@ function Library:CreateWindow(options)
                 opts = opts or {}
                 local items = opts.Items or {}
                 local container = register(row(), opts.Name or "Dropdown")
-                label(container, opts.Name or "Dropdown", UDim2.new(1, typeof(opts.Color) == "Color3" and -165 or -143, 1, 0))
-                local selectButton = button(container, "", UDim2.fromOffset(136, 26), theme.control)
+                label(container, opts.Name or "Dropdown", UDim2.new(1, typeof(opts.Color) == "Color3" and -161 or -139, 1, 0))
+                local selectButton = button(container, "", UDim2.new(0.5, 0, 0, 24), theme.control)
                 selectButton.Name = "DropdownButton"
-                selectButton.Position = UDim2.new(1, -136, 0.5, -13)
-                local selectedLabel = label(selectButton, "", UDim2.new(1, -26, 1, 0), theme.text)
-                selectedLabel.Position = UDim2.fromOffset(8, 0); selectedLabel.TextSize = 12
+                selectButton.Position = UDim2.new(0.5, 0, 0.5, -12)
+                local selectedLabel = label(selectButton, "", UDim2.new(1, -26, 1, 0), theme.muted)
+                selectedLabel.Position = UDim2.fromOffset(8, 0); selectedLabel.TextSize = 15
                 local arrow = icon(selectButton, "chevron-down", UDim2.fromOffset(13, 13), theme.muted)
                 arrow.Position = UDim2.new(1, -19, 0.5, -6)
                 local item = control(opts.Flag, nil, function(value) selectedLabel.Text = value and tostring(value) or "Select" end, opts.Callback)
@@ -766,7 +786,7 @@ function Library:CreateWindow(options)
                     elseif not table.find(items, self:Get()) then self:Set(nil) end
                 end
                 item:Set(opts.Default ~= nil and opts.Default or items[1], true)
-                attachColor(container, opts, 158, item)
+                attachColor(container, opts, 0, item, true)
                 local function open()
                     if window._popup and window._popup.anchor == selectButton then closePopup(); return end
                     closePopup()
@@ -792,7 +812,7 @@ function Library:CreateWindow(options)
                     track(selectButton:GetPropertyChangedSignal("AbsoluteSize"), closePopup)
                     for _, value in ipairs(items) do
                         local option = button(scroll, tostring(value), UDim2.new(1, 0, 0, rowHeight), theme.control)
-                        option.TextSize = 12 * uiScale; option.TextXAlignment = Enum.TextXAlignment.Left
+                        option.TextSize = 15 * uiScale; option.TextXAlignment = Enum.TextXAlignment.Left
                         option.TextColor3 = value == item:Get() and accent or theme.text
                         padding(option, 0, 6 * uiScale, 0, 8 * uiScale)
                         track(option.MouseEnter, function() option.BackgroundColor3 = Color3.fromRGB(34, 39, 54) end)
@@ -810,7 +830,7 @@ function Library:CreateWindow(options)
                 label(container, opts.Name or "Textbox", UDim2.new(1, -132, 1, 0))
                 local box = create("TextBox", { Position = UDim2.new(1, -125, 0.5, -12), Size = UDim2.fromOffset(125, 24),
                     BackgroundColor3 = theme.control, BorderSizePixel = 0, TextColor3 = theme.text, PlaceholderColor3 = theme.muted,
-                    PlaceholderText = opts.Placeholder or "Enter text...", Text = "", TextSize = 11, Font = Enum.Font.BuilderSans,
+                    PlaceholderText = opts.Placeholder or "Enter text...", Text = "", TextSize = 14, Font = Enum.Font.BuilderSans,
                     ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left }, container)
                 corner(box, 4); padding(box, 0, 7, 0, 7)
                 local item = control(opts.Flag, tostring(opts.Default or ""), function(value) box.Text = tostring(value) end, opts.Callback)
@@ -834,7 +854,7 @@ function Library:CreateWindow(options)
                     local box = create("TextBox", { Position = UDim2.new((i - 1) / 3, i == 1 and 0 or 3, 0, 2),
                         Size = UDim2.new(1 / 3, -4, 0, 26), BackgroundColor3 = theme.control, BorderSizePixel = 0,
                         TextColor3 = theme.text, PlaceholderColor3 = theme.muted, PlaceholderText = component,
-                        Text = "", TextSize = 11, Font = Enum.Font.BuilderSans, ClearTextOnFocus = false }, inputs)
+                        Text = "", TextSize = 14, Font = Enum.Font.BuilderSans, ClearTextOnFocus = false }, inputs)
                     corner(box, 4); boxes[i] = box
                 end
                 local item = control(opts.Flag, opts.Default or Color3.fromRGB(255, 255, 255), function(value)

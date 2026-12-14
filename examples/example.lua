@@ -90,7 +90,7 @@ EnemyModel:Toggle({ Name = "Kill Effect", Flag = "kill_effect", Default = true, 
 EnemyModel:Toggle({ Name = "Glow", Flag = "glow", Default = false, Color = Color3.fromRGB(187, 147, 218), ColorFlag = "glow_color", Callback = changed("Glow") })
 
 -- The viewport is a private copy of the local Roblox avatar, not a CS2 model.
-PlayersPage:CreatePreview({ Title = "● Enemies", Name = "Neverlose", Status = "65%", Side = "Right" })
+PlayersPage:CreatePreview({ Title = "Enemies", Name = "Neverlose", Status = "65%", Side = "Right" })
 
 local World = Visuals:CreateSubTab({ Name = "World", Icon = "globe" })
 local View = World:CreateSection({ Name = "View", Side = "Left" })
