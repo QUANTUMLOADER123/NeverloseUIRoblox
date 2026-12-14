@@ -5,13 +5,13 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "3.3.0", Flags = {} }
+local Library = { Version = "3.4.0", Flags = {} }
 -- Dark palette and metrics adapted from the supplied menu reference.
 local theme = {
-    background = Color3.fromRGB(5, 8, 15),
-    sidebar = Color3.fromRGB(5, 8, 15),
+    background = Color3.fromRGB(15, 15, 19),
+    sidebar = Color3.fromRGB(15, 15, 19),
     panel = Color3.fromRGB(18, 18, 26),
-    control = Color3.fromRGB(24, 24, 34),
+    control = Color3.fromRGB(27, 27, 38),
     border = Color3.fromRGB(40, 42, 52),
     separator = Color3.fromRGB(27, 28, 34),
     accent = Color3.fromRGB(79, 125, 255),
@@ -134,7 +134,7 @@ function Library:CreateWindow(options)
     window.Gui = gui
     local root = create("Frame", { Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(800, 613),
-        BackgroundColor3 = theme.background, BackgroundTransparency = 0.10, BorderSizePixel = 0, Active = true }, gui)
+        BackgroundColor3 = theme.background, BackgroundTransparency = 0.14, BorderSizePixel = 0, Active = true }, gui)
     window.Root = root
     corner(root, 14); stroke(root)
     -- Fluent's acrylic technique: a nearly transparent glass mesh projected
@@ -282,9 +282,10 @@ function Library:CreateWindow(options)
     -- Compact profile bar. Search filters controls in every tab.
     local header = create("Frame", { Position = UDim2.fromOffset(170, 0), Size = UDim2.new(1, -170, 0, 55), BackgroundTransparency = 1, Active = true }, root)
     local profile = create("Frame", { Position = UDim2.fromOffset(16, 14), Size = UDim2.fromOffset(125, 32), BackgroundColor3 = theme.background, BorderSizePixel = 0 }, header)
-    corner(profile, 5); profile.BackgroundTransparency = 1
+    corner(profile, 5); profile.BackgroundTransparency = 0.42
+    local profileStroke = stroke(profile); profileStroke.Transparency = 0.72
     local saveIcon = icon(profile, "save", UDim2.fromOffset(14, 14), theme.text); saveIcon.Position = UDim2.fromOffset(10, 9)
-    -- The reference has a flat profile selector, without an outlined box.
+    create("Frame", { Position = UDim2.fromOffset(33, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = theme.border, BackgroundTransparency = 0.5, BorderSizePixel = 0 }, profile)
     local profileText = label(profile, options.Profile or "Default", UDim2.new(1, -68, 1, 0), theme.text)
     profileText.Position = UDim2.fromOffset(43, 0); profileText.TextSize = 15
     local profileArrow = icon(profile, "chevron-down", UDim2.fromOffset(13, 13), theme.muted); profileArrow.Position = UDim2.new(1, -20, 0.5, -6)
@@ -370,6 +371,13 @@ function Library:CreateWindow(options)
         end
         if not contains(popup.frame) and not contains(popup.anchor) then closePopup() end
     end)
+    local function updateSeparators(section)
+        local previousVisible = false
+        for _, entry in ipairs(section._entries) do
+            if entry.separator then entry.separator.Visible = entry.object.Visible and previousVisible end
+            previousVisible = previousVisible or entry.object.Visible
+        end
+    end
     local function applySearch()
         closePopup()
         local query = string.lower(search.Text)
@@ -380,6 +388,7 @@ function Library:CreateWindow(options)
                 entry.object.Visible = visible
                 any = any or visible
             end
+            updateSeparators(section)
             section._wrapper.Visible = query == "" or any
         end
     end
@@ -393,7 +402,7 @@ function Library:CreateWindow(options)
         assert(parentTab == nil or tabOptions.Category == nil, "Subtabs cannot introduce a category")
         if tabOptions.Category then
             window._navOrder = (window._navOrder or 0) + 10000
-            local category = label(nav, string.upper(tabOptions.Category), UDim2.new(1, -10, 0, 24), theme.dim)
+            local category = label(nav, tostring(tabOptions.Category), UDim2.new(1, -10, 0, 24), theme.dim)
             category.LayoutOrder = window._navOrder
             category.TextSize = 11; padding(category, 7, 0, 0, 8)
         end
@@ -414,16 +423,16 @@ function Library:CreateWindow(options)
             requestedIcon = defaultTabIcons[string.lower(tab.Name)] or "circle-dot"
         end
         local navIcon = icon(navButton, requestedIcon, UDim2.fromOffset(15, 15), theme.muted)
-        navIcon.Position = UDim2.fromOffset(13, 8)
+        navIcon.Position = UDim2.fromOffset(parentTab and 13 or 9, 8)
         local navText = label(navButton, tab.Name, UDim2.new(1, -43, 1, 0), theme.muted)
-        navText.Position = UDim2.fromOffset(40, 0); navText.TextSize = 16; navText.FontFace = mediumFont
+        navText.Position = UDim2.fromOffset(parentTab and 40 or 36, 0); navText.TextSize = 16; navText.FontFace = mediumFont
         local page = create("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false,
             BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = theme.dim, CanvasSize = UDim2.new() }, pages)
         bind(window, page:GetPropertyChangedSignal("CanvasPosition"), closePopup)
         local columns, layouts = {}, {}
         for i = 1, 2 do
             local column = create("Frame", { Position = UDim2.new((i - 1) * 0.5, i == 1 and 16 or 5, 0, 13),
-                Size = UDim2.new(0.5, -21, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, page)
+                Size = UDim2.new(0.5, -19, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, page)
             columns[i] = column; layouts[i] = list(column, 15)
         end
         local function updateCanvas()
@@ -504,14 +513,33 @@ function Library:CreateWindow(options)
             local placeholder = label(holder, "Waiting for character...", UDim2.new(1, -40, 0, 30), theme.muted)
             placeholder.Position = UDim2.new(0, 15, 0.5, -15); placeholder.TextXAlignment = Enum.TextXAlignment.Center
             placeholder.TextSize = 11
-            local bar = create("Frame", { Position = UDim2.new(0, 50, 0, 58), Size = UDim2.new(0, 2, 1, -80), BackgroundColor3 = Color3.fromRGB(34, 40, 57), BorderSizePixel = 0 }, holder)
-            create("Frame", { Position = UDim2.fromScale(0, 0.08), Size = UDim2.fromScale(1, 0.78), BackgroundColor3 = Color3.fromRGB(155, 177, 255), BorderSizePixel = 0 }, bar)
             local name = label(holder, previewOptions.Name or "Player", UDim2.new(1, -90, 0, 16), theme.text)
-            name.Position = UDim2.new(0, 50, 0, 40); name.TextXAlignment = Enum.TextXAlignment.Center; name.TextSize = 10
+            name.Position = UDim2.new(0, 50, 0, previewOptions.ESPBox and 46 or 40); name.TextXAlignment = Enum.TextXAlignment.Center; name.TextSize = 10
             local status = label(holder, previewOptions.Status or "100 HP", UDim2.new(1, -90, 0, 14), accent)
             status.Position = UDim2.new(0, 50, 0, 27); status.TextXAlignment = Enum.TextXAlignment.Center; status.TextSize = 9
             local details = label(holder, previewOptions.Details or "HK\nARMOR\nSCOPED\nPING", UDim2.fromOffset(43, 72), theme.muted)
             details.Position = UDim2.new(1, -43, 0, 95); details.TextSize = 9; details.TextYAlignment = Enum.TextYAlignment.Top
+            if previewOptions.ESPBox then
+                -- Decorative ESP geometry follows the preview bounds, not the
+                -- character's varying accessories or camera framing.
+                status.Visible = false; details.Visible = false
+                local box = create("Frame", { Name = "ESPBox", Position = UDim2.fromOffset(61, 63),
+                    Size = UDim2.new(1, -119, 1, -87), BackgroundTransparency = 1, BorderSizePixel = 0 }, holder)
+                local outline = stroke(box, Color3.fromRGB(225, 225, 225)); outline.Transparency = 0.12
+                local health = create("Frame", { Name = "HealthBar", Position = UDim2.new(0, -5, 0, 0),
+                    Size = UDim2.new(0, 2, 1, 0), BackgroundColor3 = Color3.fromRGB(15, 15, 15), BorderSizePixel = 0 }, box)
+                create("Frame", { Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromScale(1, 0.5), BackgroundColor3 = Color3.fromRGB(232, 140, 92), BorderSizePixel = 0 }, health)
+                local healthText = label(box, "50%", UDim2.fromOffset(24, 10), theme.text)
+                healthText.Position = UDim2.new(0, -20, 0.5, -8); healthText.TextSize = 8
+                local armor = create("Frame", { Name = "ArmorBar", Position = UDim2.new(0, 0, 1, 4),
+                    Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = Color3.fromRGB(25, 25, 30), BorderSizePixel = 0 }, box)
+                create("Frame", { Size = UDim2.fromScale(0.5, 1), BackgroundColor3 = Color3.fromRGB(151, 170, 255), BorderSizePixel = 0 }, armor)
+                local ammo = label(box, "50%\n50 M", UDim2.fromOffset(40, 18), theme.text)
+                ammo.Position = UDim2.new(0.5, -20, 1, 3); ammo.TextSize = 8; ammo.TextXAlignment = Enum.TextXAlignment.Center
+            else
+                local bar = create("Frame", { Position = UDim2.new(0, 50, 0, 58), Size = UDim2.new(0, 2, 1, -80), BackgroundColor3 = Color3.fromRGB(34, 40, 57), BorderSizePixel = 0 }, holder)
+                create("Frame", { Position = UDim2.fromScale(0, 0.08), Size = UDim2.fromScale(1, 0.78), BackgroundColor3 = Color3.fromRGB(155, 177, 255), BorderSizePixel = 0 }, bar)
+            end
             local preview = { Frame = holder, Viewport = scene, _model = nil, _connections = {}, _destroyed = false }
             function preview:_fitModel()
                 if self._destroyed or not self._model then return end
@@ -605,7 +633,7 @@ function Library:CreateWindow(options)
             local side = sectionOptions.Side
             local column = columns[(side == "Right" or side == "right" or side == 2) and 2 or 1]
             local section = { _window = window, _entries = {} }
-            local wrapper = create("Frame", { Size = UDim2.new(1, -2, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, column)
+            local wrapper = create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, column)
             section._wrapper = wrapper
             list(wrapper, 0)
             local sectionTitle = label(wrapper, string.upper(sectionOptions.Name or "Section"), UDim2.new(1, 0, 0, 21), theme.dim)
@@ -615,12 +643,15 @@ function Library:CreateWindow(options)
             corner(panel, 15); local panelStroke = stroke(panel, Color3.fromRGB(60, 60, 60)); panelStroke.Transparency = 0.765
             padding(panel, 0, 14, 0, 14); list(panel, 0)
             local function register(object, name)
-                table.insert(section._entries, { object = object, name = tostring(name or "") })
-                if search.Text ~= "" then applySearch() end
+                table.insert(section._entries, { object = object, name = tostring(name or ""), separator = object:FindFirstChild("RowSeparator") })
+                if search.Text ~= "" then applySearch() else updateSeparators(section) end
                 return object
             end
             local function row(parent, height)
                 local object = create("Frame", { Size = UDim2.new(1, 0, 0, height or 39), BackgroundTransparency = 1 }, parent or panel)
+                create("Frame", { Name = "RowSeparator", Size = UDim2.new(1, 0, 0, 1),
+                    BackgroundColor3 = Color3.fromRGB(36, 38, 46), BackgroundTransparency = 0.53,
+                    BorderSizePixel = 0, Visible = false }, object)
                 return object
             end
             -- Optional color swatch beside a toggle/dropdown. Clicking it opens
@@ -767,6 +798,7 @@ function Library:CreateWindow(options)
                 label(container, opts.Name or "Dropdown", UDim2.new(1, typeof(opts.Color) == "Color3" and -161 or -139, 1, 0))
                 local selectButton = button(container, "", UDim2.new(0.5, 0, 0, 24), theme.control)
                 selectButton.Name = "DropdownButton"
+                local selectStroke = stroke(selectButton, Color3.fromRGB(60, 60, 60)); selectStroke.Transparency = 0.80; selectStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
                 selectButton.Position = UDim2.new(0.5, 0, 0.5, -12)
                 local selectedLabel = label(selectButton, "", UDim2.new(1, -26, 1, 0), theme.muted)
                 selectedLabel.Position = UDim2.fromOffset(8, 0); selectedLabel.TextSize = 15
@@ -844,6 +876,8 @@ function Library:CreateWindow(options)
                 local group = register(create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, panel), opts.Name or "Color")
                 list(group, 0)
                 local container = row(group)
+                section._entries[#section._entries].separator = container:FindFirstChild("RowSeparator")
+                updateSeparators(section)
                 label(container, opts.Name or "Color", UDim2.new(1, -45, 1, 0))
                 local swatch = button(container, "", UDim2.fromOffset(20, 20))
                 swatch.Position = UDim2.new(1, -22, 0.5, -10)

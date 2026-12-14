@@ -12,7 +12,7 @@ local Window = Library:CreateWindow({
     Scope = "Global",
     ShowScope = false,
     SearchCollapsed = true,
-    Accent = Color3.fromRGB(191, 255, 0),
+    Accent = Color3.fromRGB(49, 110, 255),
     Footer = "Lifetime",
     Blur = true,
     BlurIntensity = 1,
@@ -23,7 +23,7 @@ local function changed(name)
 end
 
 -- This page mirrors the layout of the provided Rage screenshot.
-local Rage = Window:CreateTab({ Name = "Rage", Icon = "crosshair", Category = "AIMBOT" })
+local Rage = Window:CreateTab({ Name = "Rage", Icon = "crosshair", Category = "Aimbot" })
 local Main = Rage:CreateSection({ Name = "Main", Side = "Left" })
 Main:Toggle({ Name = "Enabled", Flag = "rage_enabled", Default = true, Callback = changed("Enabled") })
 Main:Toggle({ Name = "Silent Aim", Flag = "silent_aim", Default = true, Callback = changed("Silent Aim") })
@@ -70,27 +70,27 @@ Trigger:Toggle({ Name = "Enabled", Flag = "trigger", Callback = changed("Trigger
 Trigger:Slider({ Name = "Hit Chance", Flag = "trigger_chance", Min = 0, Max = 100, Default = 80, Suffix = "%", Callback = changed("Hit Chance") })
 Trigger:Slider({ Name = "Reaction Time", Flag = "reaction", Min = 0, Max = 500, Default = 0, Suffix = "ms", Callback = changed("Reaction") })
 
-local Visuals = Window:CreateTab({ Name = "Visuals", Icon = "image", Category = "COMMON" })
+local Visuals = Window:CreateTab({ Name = "Visuals", Icon = "image", Category = "Common" })
 local PlayersPage = Visuals:CreateSubTab({ Name = "Players", Icon = "user" })
 local Enemy = PlayersPage:CreateSection({ Name = "Enemy", Side = "Left" })
-Enemy:Toggle({ Name = "Enabled", Flag = "players_enabled", Default = true, Callback = changed("Players") })
+Enemy:Toggle({ Name = "Enabled", Flag = "players_enabled", Default = false, Callback = changed("Players") })
 Enemy:Toggle({ Name = "Offscreen Arrow", Flag = "offscreen", Default = false,
     Color = Color3.fromRGB(245, 245, 245), ColorFlag = "offscreen_color", Callback = changed("Offscreen Arrow") })
 Enemy:Toggle({ Name = "Sounds", Flag = "sounds", Default = false,
     Color = Color3.fromRGB(255, 76, 132), ColorFlag = "sounds_color", Callback = changed("Sounds") })
 
 local EnemyModel = PlayersPage:CreateSection({ Name = "Enemy Model", Side = "Left" })
-local modes = { "Disabled", "Default", "Flat", "Wireframe" }
+local modes = { "Disabled", "Default", "Flat", "Wireframe", "Glow" }
 EnemyModel:Dropdown({ Name = "Player", Flag = "model_player", Items = modes, Color = Color3.fromRGB(145, 175, 255), ColorFlag = "model_player_color", Callback = changed("Player") })
-EnemyModel:Dropdown({ Name = "Behind Walls", Flag = "model_walls", Items = modes, Color = Color3.fromRGB(145, 175, 255), ColorFlag = "model_walls_color", Callback = changed("Behind Walls") })
-EnemyModel:Dropdown({ Name = "On Shot", Flag = "model_shot", Items = modes, Color = Color3.fromRGB(208, 227, 221), ColorFlag = "model_shot_color", Callback = changed("On Shot") })
-EnemyModel:Dropdown({ Name = "History", Flag = "model_history", Items = modes, Color = Color3.fromRGB(220, 220, 220), ColorFlag = "model_history_color", Callback = changed("History") })
-EnemyModel:Dropdown({ Name = "Ragdolls", Flag = "model_ragdoll", Items = modes, Color = Color3.fromRGB(145, 175, 255), ColorFlag = "model_ragdoll_color", Callback = changed("Ragdolls") })
-EnemyModel:Toggle({ Name = "Kill Effect", Flag = "kill_effect", Default = true, Color = Color3.fromRGB(145, 175, 255), ColorFlag = "kill_effect_color", Callback = changed("Kill Effect") })
-EnemyModel:Toggle({ Name = "Glow", Flag = "glow", Default = false, Color = Color3.fromRGB(187, 147, 218), ColorFlag = "glow_color", Callback = changed("Glow") })
+EnemyModel:Dropdown({ Name = "Behind Walls", Flag = "model_walls", Items = modes, Color = Color3.fromRGB(77, 235, 228), ColorFlag = "model_walls_color", Callback = changed("Behind Walls") })
+EnemyModel:Dropdown({ Name = "On Shot", Flag = "model_shot", Items = modes, Default = "Glow", Color = Color3.fromRGB(208, 227, 221), ColorFlag = "model_shot_color", Callback = changed("On Shot") })
+EnemyModel:Dropdown({ Name = "History", Flag = "model_history", Items = modes, Color = Color3.fromRGB(180, 180, 180), ColorFlag = "model_history_color", Callback = changed("History") })
+EnemyModel:Dropdown({ Name = "Ragdolls", Flag = "model_ragdoll", Items = modes, Color = Color3.fromRGB(150, 150, 180), ColorFlag = "model_ragdoll_color", Callback = changed("Ragdolls") })
+EnemyModel:Toggle({ Name = "Kill Effect", Flag = "kill_effect", Default = false, Color = Color3.fromRGB(255, 45, 81), ColorFlag = "kill_effect_color", Callback = changed("Kill Effect") })
+EnemyModel:Toggle({ Name = "Glow", Flag = "glow", Default = true, Color = Color3.fromRGB(204, 191, 236), ColorFlag = "glow_color", Callback = changed("Glow") })
 
 -- The viewport is a private copy of the local Roblox avatar, not a CS2 model.
-PlayersPage:CreatePreview({ Title = "Enemies", Name = "Neverlose", Status = "65%", Side = "Right" })
+PlayersPage:CreatePreview({ Title = "Enemies", Name = "Neverlose", ESPBox = true, Side = "Right" })
 
 local World = Visuals:CreateSubTab({ Name = "World", Icon = "globe" })
 local View = World:CreateSection({ Name = "View", Side = "Left" })
@@ -108,8 +108,6 @@ local Misc = Window:CreateTab({ Name = "Miscellaneous", Icon = "sliders-horizont
 local Menu = Misc:CreateSection({ Name = "Menu", Side = "Left" })
 Menu:Label("Right Shift opens or hides the menu")
 Menu:Button({ Name = "Unload interface", Callback = function() Window:Destroy() end })
-local Extensions = Window:CreateTab({ Name = "Extensions", Icon = "puzzle", Category = "EXTENSIONS" })
-Extensions:CreateSection({ Name = "Extensions", Side = "Left" }):Label("Add your own scripts here")
 
 -- Open the Players page shown in the reference by default.
 PlayersPage:Select()

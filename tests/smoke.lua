@@ -195,6 +195,11 @@ assert(preview.Viewport.CurrentCamera.CFrame ~= nil)
 preview:SetModel(nil); assert(modelClone._destroyed and preview._model == nil)
 preview:SetName("Other"); preview:SetStatus("75 HP"); preview:SetDetails("VISIBLE")
 preview:Destroy(); preview:Destroy(); assert(preview.Frame._destroyed and not preview:SetModel(source))
+local boxedPreview = nested:CreatePreview({ ESPBox = true })
+local espBox = boxedPreview.Frame:FindFirstChild("ESPBox")
+assert(espBox and espBox.Position.X.Offset == 61 and espBox.Position.Y.Offset == 63)
+assert(espBox:FindFirstChild("HealthBar") and espBox:FindFirstChild("ArmorBar"))
+boxedPreview:Destroy()
 local player = services.Players.LocalPlayer
 player.CharacterAdded, player.CharacterAppearanceLoaded = signal(), signal()
 local respawnSource = Instance.new("Model"); respawnSource.Archivable = false
@@ -236,6 +241,7 @@ local trigger
 for _, object in ipairs(instances) do if object.Name == "DropdownButton" then trigger = object end end
 assert(trigger and trigger.Position.X.Scale == 0.5 and trigger.Size.X.Scale == 0.5)
 assert(section._entries[1].object.Size.Y.Offset == 39)
+assert(not section._entries[1].separator.Visible and section._entries[2].separator.Visible)
 local controlLabel
 for _, child in ipairs(section._entries[1].object:GetChildren()) do if child:IsA("TextLabel") then controlLabel = child end end
 assert(controlLabel and controlLabel.TextSize == 16)
@@ -310,7 +316,14 @@ end
 assert(search)
 search.Text = "tint"
 assert(section._wrapper.Visible == true)
-for _, entry in ipairs(section._entries) do assert(entry.object.Visible == (string.find(string.lower(entry.name), "tint", 1, true) ~= nil)) end
+local firstVisible = true
+for _, entry in ipairs(section._entries) do
+    assert(entry.object.Visible == (string.find(string.lower(entry.name), "tint", 1, true) ~= nil))
+    if entry.object.Visible then
+        if entry.separator then assert(entry.separator.Visible == not firstVisible) end
+        firstVisible = false
+    end
+end
 search.Text = "not-a-control"; assert(section._wrapper.Visible == false)
 search.Text = ""; assert(section._wrapper.Visible == true)
 window:SetProfile("Test profile")
@@ -350,10 +363,19 @@ game.HttpGet = function(_, url)
     assert(url:find("/src/neverlose.lua", 1, true))
     return "mock-library-source"
 end
+local exampleLibrary
 loadstring = function(source)
     assert(source == "mock-library-source")
-    return assert(loadfile("src/neverlose.lua"))
+    return function()
+        exampleLibrary = assert(loadfile("src/neverlose.lua"))()
+        return exampleLibrary
+    end
 end
 assert(loadfile("examples/example.lua"))()
 assert(#services.CoreGui._children >= 2)
+assert(exampleLibrary.Flags.players_enabled == false and exampleLibrary.Flags.kill_effect == false)
+assert(exampleLibrary.Flags.glow == true and exampleLibrary.Flags.model_shot == "Glow")
+local foundExampleBox = false
+for _, object in ipairs(instances) do if object.Name == "ESPBox" and not object._destroyed then foundExampleBox = true end end
+assert(foundExampleBox)
 print("Smoke tests passed")
