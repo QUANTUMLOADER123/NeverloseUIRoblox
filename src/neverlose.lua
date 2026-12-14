@@ -5,13 +5,13 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "3.1.0", Flags = {} }
+local Library = { Version = "3.2.0", Flags = {} }
 -- Dark palette and metrics adapted from the supplied menu reference.
 local theme = {
     background = Color3.fromRGB(5, 8, 15),
     sidebar = Color3.fromRGB(5, 8, 15),
     panel = Color3.fromRGB(18, 18, 26),
-    control = Color3.fromRGB(33, 33, 50),
+    control = Color3.fromRGB(24, 24, 34),
     border = Color3.fromRGB(40, 42, 52),
     separator = Color3.fromRGB(27, 28, 34),
     accent = Color3.fromRGB(79, 125, 255),
@@ -282,9 +282,9 @@ function Library:CreateWindow(options)
     -- Compact profile bar. Search filters controls in every tab.
     local header = create("Frame", { Position = UDim2.fromOffset(170, 0), Size = UDim2.new(1, -170, 0, 55), BackgroundTransparency = 1, Active = true }, root)
     local profile = create("Frame", { Position = UDim2.fromOffset(16, 14), Size = UDim2.fromOffset(172, 32), BackgroundColor3 = theme.background, BorderSizePixel = 0 }, header)
-    corner(profile, 5); stroke(profile)
+    corner(profile, 5); profile.BackgroundTransparency = 1
     local saveIcon = icon(profile, "save", UDim2.fromOffset(14, 14), theme.text); saveIcon.Position = UDim2.fromOffset(10, 9)
-    create("Frame", { Position = UDim2.fromOffset(33, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = theme.border, BorderSizePixel = 0 }, profile)
+    -- The reference has a flat profile selector, without an outlined box.
     local profileText = label(profile, options.Profile or "Default", UDim2.new(1, -55, 1, 0), theme.text)
     profileText.Position = UDim2.fromOffset(43, 0); profileText.TextSize = 12
     local profileArrow = icon(profile, "chevron-down", UDim2.fromOffset(13, 13), theme.muted); profileArrow.Position = UDim2.new(1, -20, 0.5, -6)
@@ -307,7 +307,7 @@ function Library:CreateWindow(options)
     local searchOpen = options.SearchCollapsed ~= true
     local function setSearchOpen(open)
         searchOpen = open; search.Visible = open
-        searchButton.Position = open and UDim2.new(1, -160, 0, 15) or UDim2.new(1, -57, 0, 15)
+        searchButton.Position = open and UDim2.new(1, -160, 0, 15) or UDim2.new(1, options.ShowClose == false and -30 or -57, 0, 15)
         if not open then search.Text = "" end
     end
     setSearchOpen(searchOpen)
@@ -316,6 +316,8 @@ function Library:CreateWindow(options)
         if searchOpen then search:CaptureFocus() end
     end)
     local close = button(header, "", UDim2.fromOffset(23, 25), theme.background)
+    close.Name = "CloseButton"
+    close.BackgroundTransparency = 1; close.Visible = options.ShowClose ~= false
     close.Position = UDim2.new(1, -26, 0, 17)
     local closeIcon = icon(close, "x", UDim2.fromOffset(13, 13), theme.muted); closeIcon.Position = UDim2.fromOffset(5, 6)
     create("Frame", { Position = UDim2.new(0, 16, 1, -1), Size = UDim2.new(1, -32, 0, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, header)
@@ -422,7 +424,7 @@ function Library:CreateWindow(options)
         for i = 1, 2 do
             local column = create("Frame", { Position = UDim2.new((i - 1) * 0.5, i == 1 and 16 or 5, 0, 13),
                 Size = UDim2.new(0.5, -21, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, page)
-            columns[i] = column; layouts[i] = list(column, 12)
+            columns[i] = column; layouts[i] = list(column, 15)
         end
         local function updateCanvas()
             page.CanvasSize = UDim2.fromOffset(0, math.max(layouts[1].AbsoluteContentSize.Y, layouts[2].AbsoluteContentSize.Y) + 28)
@@ -479,11 +481,11 @@ function Library:CreateWindow(options)
             local column = columns[(side == "Left" or side == "left" or side == 1) and 1 or 2]
             local holder = create("Frame", { Name = "CharacterPreview", Size = UDim2.new(1, -2, 0, previewOptions.Height or 474), BackgroundTransparency = 1 }, column)
             local heading = label(holder, previewOptions.Title or "ENEMIES", UDim2.fromOffset(83, 24), accent)
-            heading.Position = UDim2.new(0.5, -41, 0, 1); heading.TextSize = 11; heading.FontFace = semiboldFont
+            heading.Position = UDim2.new(0.5, -75, 0, -8); heading.TextSize = 12; heading.FontFace = semiboldFont
             heading.TextXAlignment = Enum.TextXAlignment.Center
             heading.BackgroundTransparency = 0.15; heading.BackgroundColor3 = Color3.fromRGB(19, 22, 22); corner(heading, 5)
-            local scene = create("ViewportFrame", { Name = "Viewport", Position = UDim2.new(0, 10, 0, 31),
-                Size = UDim2.new(1, -45, 1, -48), BackgroundTransparency = 1, BorderSizePixel = 0,
+            local scene = create("ViewportFrame", { Name = "Viewport", Position = UDim2.new(0, 50, 0, 90),
+                Size = UDim2.new(1, -95, 1, -130), BackgroundTransparency = 1, BorderSizePixel = 0,
                 Ambient = Color3.fromRGB(185, 185, 195), LightColor = Color3.fromRGB(255, 255, 255),
                 LightDirection = Vector3.new(-1, -1, -1) }, holder)
             local world = create("WorldModel", {}, scene)
@@ -492,14 +494,14 @@ function Library:CreateWindow(options)
             local placeholder = label(holder, "Waiting for character...", UDim2.new(1, -40, 0, 30), theme.muted)
             placeholder.Position = UDim2.new(0, 15, 0.5, -15); placeholder.TextXAlignment = Enum.TextXAlignment.Center
             placeholder.TextSize = 11
-            local bar = create("Frame", { Position = UDim2.new(0, 9, 0, 89), Size = UDim2.new(0, 2, 1, -140), BackgroundColor3 = Color3.fromRGB(34, 40, 57), BorderSizePixel = 0 }, holder)
-            create("Frame", { Position = UDim2.fromScale(0, 0.08), Size = UDim2.fromScale(1, 0.78), BackgroundColor3 = accent, BorderSizePixel = 0 }, bar)
+            local bar = create("Frame", { Position = UDim2.new(0, 50, 0, 58), Size = UDim2.new(0, 2, 1, -80), BackgroundColor3 = Color3.fromRGB(34, 40, 57), BorderSizePixel = 0 }, holder)
+            create("Frame", { Position = UDim2.fromScale(0, 0.08), Size = UDim2.fromScale(1, 0.78), BackgroundColor3 = Color3.fromRGB(155, 177, 255), BorderSizePixel = 0 }, bar)
             local name = label(holder, previewOptions.Name or "Player", UDim2.new(1, -90, 0, 16), theme.text)
-            name.Position = UDim2.new(0, 34, 0, 33); name.TextXAlignment = Enum.TextXAlignment.Center; name.TextSize = 10
+            name.Position = UDim2.new(0, 50, 0, 40); name.TextXAlignment = Enum.TextXAlignment.Center; name.TextSize = 10
             local status = label(holder, previewOptions.Status or "100 HP", UDim2.new(1, -90, 0, 14), accent)
-            status.Position = UDim2.new(0, 34, 0, 48); status.TextXAlignment = Enum.TextXAlignment.Center; status.TextSize = 9
+            status.Position = UDim2.new(0, 50, 0, 27); status.TextXAlignment = Enum.TextXAlignment.Center; status.TextSize = 9
             local details = label(holder, previewOptions.Details or "HK\nARMOR\nSCOPED\nPING", UDim2.fromOffset(43, 72), theme.muted)
-            details.Position = UDim2.new(1, -43, 0, 116); details.TextSize = 9; details.TextYAlignment = Enum.TextYAlignment.Top
+            details.Position = UDim2.new(1, -43, 0, 95); details.TextSize = 9; details.TextYAlignment = Enum.TextYAlignment.Top
             local preview = { Frame = holder, Viewport = scene, _model = nil, _connections = {}, _destroyed = false }
             function preview:SetModel(source)
                 if self._destroyed then return false end
@@ -511,18 +513,44 @@ function Library:CreateWindow(options)
                 pcall(function() source.Archivable = wasArchivable end)
                 if not ok or not clone then return false end
                 local success = pcall(function()
-                    -- Remove executable descendants before parenting the clone.
+                    -- Reset animated Motor6Ds on the clone only. Reconstruct the
+                    -- joint graph from the root before anchoring, including accessory
+                    -- welds, so a snapshot taken mid-run does not stay in that pose.
+                    local joints = {}
                     for _, descendant in ipairs(clone:GetDescendants()) do
-                        if descendant:IsA("LuaSourceContainer") or descendant:IsA("Tool") then
+                        if descendant:IsA("LuaSourceContainer") or descendant:IsA("Tool") or descendant:IsA("Animator") then
                             descendant:Destroy()
+                        elseif descendant:IsA("Motor6D") or descendant:IsA("Weld") then
+                            if descendant:IsA("Motor6D") then descendant.Transform = CFrame.new() end
+                            if descendant.Part0 and descendant.Part1 then table.insert(joints, descendant) end
                         elseif descendant:IsA("BasePart") then
                             descendant.Anchored = true; descendant.CanCollide = false
+                        end
+                    end
+                    local rootPart = clone:FindFirstChild("HumanoidRootPart") or clone.PrimaryPart or clone:FindFirstChild("Torso")
+                    if rootPart then
+                        local visited = { [rootPart] = true }
+                        local queue, index = { rootPart }, 1
+                        while index <= #queue do
+                            local part = queue[index]; index = index + 1
+                            for _, joint in ipairs(joints) do
+                                local other, pose
+                                if joint.Part0 == part and not visited[joint.Part1] then
+                                    other = joint.Part1; pose = part.CFrame * joint.C0 * joint.C1:Inverse()
+                                elseif joint.Part1 == part and not visited[joint.Part0] then
+                                    other = joint.Part0; pose = part.CFrame * joint.C1 * joint.C0:Inverse()
+                                end
+                                if other then
+                                    other.CFrame = pose; visited[other] = true; table.insert(queue, other)
+                                end
+                            end
                         end
                     end
                     clone.Parent = world
                     local bounds, size = clone:GetBoundingBox()
                     local center = bounds.Position
-                    local distance = math.max(size.Y, size.X * 1.25, size.Z * 1.25) / (2 * math.tan(math.rad(camera.FieldOfView / 2))) * 1.12
+                    local aspect = scene.AbsoluteSize.Y > 0 and scene.AbsoluteSize.X / scene.AbsoluteSize.Y or 1
+                    local distance = math.max(size.Y, size.X / math.max(aspect, 0.1), size.Z) / (2 * math.tan(math.rad(camera.FieldOfView / 2))) * 1.10
                     local forward = clone:GetPivot().LookVector
                     camera.CFrame = CFrame.lookAt(center + forward * distance, center)
                 end)
@@ -565,15 +593,14 @@ function Library:CreateWindow(options)
             sectionTitle.TextSize = 10; padding(sectionTitle, 0, 0, 0, 13)
             local panel = create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
                 BackgroundColor3 = theme.panel, BackgroundTransparency = 0.18, BorderSizePixel = 0 }, wrapper)
-            corner(panel, 11); stroke(panel); padding(panel, 3, 12, 3, 12); list(panel, 0)
+            corner(panel, 7); padding(panel, 0, 12, 0, 12); list(panel, 0)
             local function register(object, name)
                 table.insert(section._entries, { object = object, name = tostring(name or "") })
                 if search.Text ~= "" then applySearch() end
                 return object
             end
             local function row(parent, height)
-                local object = create("Frame", { Size = UDim2.new(1, 0, 0, height or 36), BackgroundTransparency = 1 }, parent or panel)
-                create("Frame", { Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, object)
+                local object = create("Frame", { Size = UDim2.new(1, 0, 0, height or 39), BackgroundTransparency = 1 }, parent or panel)
                 return object
             end
             -- Optional color swatch beside a toggle/dropdown. Clicking it opens

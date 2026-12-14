@@ -50,7 +50,11 @@ vectorMeta.__sub = function(a, b) return Vector3.new(a.X-b.X, a.Y-b.Y, a.Z-b.Z) 
 vectorMeta.__mul = function(a, b) return Vector3.new(a.X*b, a.Y*b, a.Z*b) end
 vectorMeta.__div = function(a, b) return Vector3.new(a.X/b, a.Y/b, a.Z/b) end
 Vector3 = { new = function(x, y, z) return setmetatable({ X = x, Y = y, Z = z }, vectorMeta) end }
+local cfMeta = {}
+cfMeta.__index = { Inverse = function(self) return setmetatable({ value = -self.value }, cfMeta) end }
+cfMeta.__mul = function(a, b) return setmetatable({ value = a.value + b.value }, cfMeta) end
 CFrame = {
+    new = function(value) return setmetatable({ value = value or 0 }, cfMeta) end,
     fromMatrix = function(pos, x, y, z) return { Position = pos, XVector = x, YVector = y, ZVector = z } end,
     lookAt = function(pos, target) return { Position = pos, Target = target } end,
 }
@@ -66,6 +70,9 @@ function methods:IsA(class)
         or (class == "GuiObject" and (self._class == "Frame" or self._class == "ScrollingFrame" or self._class == "TextButton" or self._class == "TextLabel" or self._class == "TextBox" or self._class == "ImageLabel" or self._class == "ViewportFrame"))
 end
 function methods:GetChildren() return self._children end
+function methods:FindFirstChild(name)
+    for _, child in ipairs(self._children) do if child.Name == name then return child end end
+end
 function methods:FindFirstChildOfClass(class)
     for _, child in ipairs(self._children) do if child:IsA(class) then return child end end
 end
@@ -165,13 +172,20 @@ local source = Instance.new("Model"); source.Archivable = false
 local modelClone = Instance.new("Model")
 local clonedScript = Instance.new("Script")
 local clonedPart = Instance.new("Part")
-modelClone.GetDescendants = function() return { clonedScript, clonedPart } end
+clonedPart.Name = "HumanoidRootPart"; clonedPart.CFrame = CFrame.new(10); clonedPart.Parent = modelClone
+local limb = Instance.new("Part"); limb.CFrame = CFrame.new(200)
+local joint = Instance.new("Motor6D"); joint.Part0 = clonedPart; joint.Part1 = limb
+joint.C0 = CFrame.new(3); joint.C1 = CFrame.new(1); joint.Transform = CFrame.new(99)
+local animator = Instance.new("Animator")
+modelClone.GetDescendants = function() return { clonedScript, clonedPart, limb, joint, animator } end
 modelClone.GetBoundingBox = function() return { Position = Vector3.new(0, 1, 0) }, Vector3.new(2, 5, 1) end
 modelClone.GetPivot = function() return { LookVector = Vector3.new(0, 0, -1) } end
 source.Clone = function() assert(source.Archivable); return modelClone end
 assert(preview:SetModel(source))
 assert(source.Archivable == false and clonedScript._destroyed and clonedPart.Anchored and clonedPart.CanCollide == false)
 assert(preview._model == modelClone and preview.Viewport.CurrentCamera.CFrame ~= nil)
+assert(animator._destroyed and joint.Transform.value == 0 and limb.CFrame.value == 12 and limb.Anchored)
+assert(preview.Viewport.Position.Y.Offset == 90 and preview.Viewport.Size.Y.Offset == -130)
 preview:SetModel(nil); assert(modelClone._destroyed and preview._model == nil)
 preview:SetName("Other"); preview:SetStatus("75 HP"); preview:SetDetails("VISIBLE")
 preview:Destroy(); preview:Destroy(); assert(preview.Frame._destroyed and not preview:SetModel(source))
@@ -244,6 +258,12 @@ dropdown:Refresh({ "E" }); assert(dropdown:Get() == nil)
 local swatchColor = Color3.fromRGB(100, 150, 200)
 local tintToggle = section:Toggle({ Name = "Tint toggle", Color = swatchColor, ColorFlag = "swatch" })
 assert(tintToggle:GetColor() == swatchColor and window.Flags.swatch == swatchColor)
+assert(tintToggle:Get() == false and section._entries[#section._entries].object.Size.Y.Offset == 39)
+local offTrack
+for _, child in ipairs(section._entries[#section._entries].object:GetChildren()) do
+    if child:IsA("TextButton") and child.Size.X.Offset == 34 then offTrack = child end
+end
+assert(offTrack and offTrack.BackgroundColor3.G < 0.1)
 local swatch
 for _, object in ipairs(instances) do if object.Name == "ColorSwatch" then swatch = object end end
 assert(swatch); swatch.MouseButton1Click:Fire()
