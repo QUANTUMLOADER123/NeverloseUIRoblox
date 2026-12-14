@@ -39,13 +39,14 @@ UDim2 = {
     fromScale = function(x, y) return UDim2.new(x, 0, y, 0) end,
 }
 Vector2 = { new = function(x, y) return { X = x, Y = y } end }
+TweenInfo = { new = function(...) return { ... } end }
 function math.clamp(n, low, high) return math.max(low, math.min(high, n)) end
 function table.find(t, value) for i, v in ipairs(t) do if v == value then return i end end end
 function warn(message) io.stderr:write(message .. "\n") end
 
 local methods = {}
 function methods:IsA(class)
-    return self._class == class or (class == "GuiObject" and (self._class == "Frame" or self._class == "ScrollingFrame" or self._class == "TextButton" or self._class == "TextLabel" or self._class == "TextBox"))
+    return self._class == class or (class == "GuiObject" and (self._class == "Frame" or self._class == "ScrollingFrame" or self._class == "TextButton" or self._class == "TextLabel" or self._class == "TextBox" or self._class == "ImageLabel"))
 end
 function methods:GetChildren() return self._children end
 function methods:FindFirstChildOfClass(class)
@@ -56,7 +57,7 @@ function methods:GetPropertyChangedSignal(name)
     return self._signals[name]
 end
 function methods:Destroy() self._destroyed = true end
-local eventNames = { InputBegan = true, InputChanged = true, InputEnded = true, MouseButton1Click = true, FocusLost = true }
+local eventNames = { InputBegan = true, InputChanged = true, InputEnded = true, MouseButton1Click = true, FocusLost = true, MouseEnter = true, MouseLeave = true }
 local instanceMeta = {
     __index = function(self, key)
         if methods[key] then return methods[key] end
@@ -75,7 +76,7 @@ local instanceMeta = {
 local instances = {}
 Instance = { new = function(class)
     local object = setmetatable({ _class = class, _children = {}, _signals = {}, _events = {},
-        _props = { Enabled = true, Visible = true, AbsoluteContentSize = { Y = 0 }, AbsolutePosition = { X = 0 }, AbsoluteSize = { X = 100 } } }, instanceMeta)
+        _props = { Enabled = true, Visible = true, AbsoluteContentSize = { Y = 0 }, AbsolutePosition = { X = 0, Y = 0 }, AbsoluteSize = { X = 800, Y = 600 } } }, instanceMeta)
     table.insert(instances, object)
     return object
 end }
@@ -84,12 +85,20 @@ local camera = Instance.new("Camera")
 camera.ViewportSize = { X = 1920, Y = 1080 }
 workspace = Instance.new("Workspace")
 workspace.CurrentCamera = camera
-local services = { Players = { LocalPlayer = {} }, UserInputService = input, CoreGui = Instance.new("CoreGui") }
+local tweenService = { Create = function(_, object, _, properties)
+    return { Play = function() for key, value in pairs(properties) do object[key] = value end end }
+end }
+local services = { TweenService = tweenService, Players = { LocalPlayer = {} }, UserInputService = input, CoreGui = Instance.new("CoreGui"), Lighting = Instance.new("Lighting") }
 game = { GetService = function(_, name) assert(services[name], name); return services[name] end }
 
 local Library = assert(loadfile("src/neverlose.lua"))()
+local externalBlur = Instance.new("BlurEffect")
+externalBlur.Enabled = true
+externalBlur.Parent = services.Lighting
 local window = Library:CreateWindow({ Title = "Test" })
+assert(window.Blur and window.Blur.Enabled and externalBlur.Enabled)
 local tab = window:CreateTab({ Name = "Main", Category = "GENERAL" })
+assert(tab._navIcon:IsA("ImageLabel") and tab._navIcon.Image:find("rbxassetid://", 1, true))
 local section = tab:CreateSection({ Name = "Controls", Side = "Right" })
 local calls = 0
 local toggle = section:Toggle({ Flag = "t", Default = true, Callback = function(v) calls = calls + 1; assert(v == false) end })
@@ -104,6 +113,32 @@ slider:Set(50); assert(slider:Get() == 10)
 slider:Set(-5); assert(slider:Get() == 0)
 local dropdown = section:Dropdown({ Flag = "d", Items = { "A", "B" }, Default = "B" })
 assert(dropdown:Get() == "B")
+local trigger
+for _, object in ipairs(instances) do if object.Name == "DropdownButton" then trigger = object end end
+assert(trigger)
+trigger.MouseButton1Click:Fire()
+assert(window._popup and window._popup.frame.Name == "DropdownPopup")
+assert(window._popup.frame.Parent.Name == "PopupLayer")
+assert(section._entries[3].object == trigger.Parent) -- dropdown stays one row
+local popup = window._popup
+local options = popup.frame._children
+local scroll
+for _, child in ipairs(options) do if child:IsA("ScrollingFrame") then scroll = child end end
+assert(scroll)
+local firstOption
+for _, child in ipairs(scroll._children) do if child:IsA("TextButton") then firstOption = child; break end end
+assert(firstOption); firstOption.MouseButton1Click:Fire()
+assert(dropdown:Get() == "A" and window._popup == nil and popup.frame._destroyed)
+dropdown:Set("B")
+trigger.MouseButton1Click:Fire(); assert(window._popup)
+window:SetVisible(false); assert(window._popup == nil and window.Blur.Enabled == false)
+window:SetVisible(true); assert(window.Blur.Enabled == true)
+assert(externalBlur.Enabled and not externalBlur._destroyed)
+trigger.MouseButton1Click:Fire(); assert(window._popup)
+input.InputBegan:Fire({ UserInputType = Enum.UserInputType.MouseButton1, Position = { X = 2000, Y = 2000 } }, false)
+assert(window._popup == nil)
+trigger.MouseButton1Click:Fire(); assert(window._popup)
+tab._page.CanvasPosition = Vector2.new(0, 20); assert(window._popup == nil)
 dropdown:Set("invalid"); assert(dropdown:Get() == "B")
 dropdown:Refresh({ "C", "D" }, "C"); assert(dropdown:Get() == "C")
 dropdown:Refresh({ "E" }); assert(dropdown:Get() == nil)
@@ -116,7 +151,7 @@ assert(math.floor(window.Flags.tint.B * 255 + 0.5) == 80)
 color:Set("invalid"); assert(math.floor(color:Get().R * 255 + 0.5) == 60)
 local search
 for _, object in ipairs(instances) do
-    if object:IsA("TextBox") and object.PlaceholderText == "⌕  Search" then search = object end
+    if object:IsA("TextBox") and object.PlaceholderText == "Search" then search = object end
 end
 assert(search)
 search.Text = "tint"
@@ -135,7 +170,10 @@ input.InputBegan:Fire({ KeyCode = Enum.KeyCode.RightShift }, false); assert(wind
 input.InputBegan:Fire({ KeyCode = Enum.KeyCode.RightShift }, false); assert(window.Gui.Enabled == true)
 window:Destroy(); window:Destroy()
 input.InputBegan:Fire({ KeyCode = Enum.KeyCode.G }, false); assert(hits == 2)
-assert(window.Gui._destroyed)
+assert(window.Gui._destroyed and window.Blur._destroyed and externalBlur.Enabled and not externalBlur._destroyed)
+local noBlurWindow = Library:CreateWindow({ Blur = false })
+assert(noBlurWindow.Blur == nil)
+noBlurWindow:Destroy()
 -- Run the actual example with mocked HttpGet/loadstring, catching regressions
 -- in its API usage as well as in the standalone module.
 game.HttpGet = function(_, url)

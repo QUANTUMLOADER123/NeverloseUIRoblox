@@ -8,7 +8,7 @@ local Window = Library:CreateWindow({
     Title = "Neverlose",
     Subtitle = "Counter-Strike 2",
     Profile = "Default",
-    Scope = "Global  ⌄",
+    Scope = "Global",
     Footer = "Lifetime",
     Keybind = Enum.KeyCode.RightShift,
 })
@@ -17,7 +17,7 @@ local function changed(name)
 end
 
 -- This page mirrors the layout of the provided Rage screenshot.
-local Rage = Window:CreateTab({ Name = "Rage", Icon = "◎", Category = "AIMBOT" })
+local Rage = Window:CreateTab({ Name = "Rage", Icon = "crosshair", Category = "AIMBOT" })
 local Main = Rage:CreateSection({ Name = "Main", Side = "Left" })
 Main:Toggle({ Name = "Enabled", Flag = "rage_enabled", Default = true, Callback = changed("Enabled") })
 Main:Toggle({ Name = "Silent Aim", Flag = "silent_aim", Default = true, Callback = changed("Silent Aim") })
@@ -49,7 +49,7 @@ AntiAim:Dropdown({ Name = "Leg Movement", Flag = "movement", Items = { "Off", "S
 AntiAim:Dropdown({ Name = "Pitch", Flag = "pitch", Items = { "Default", "Down", "Up" }, Default = "Default", Callback = changed("Pitch") })
 AntiAim:Dropdown({ Name = "Yaw", Flag = "yaw", Items = { "Default", "Backward", "Static" }, Default = "Default", Callback = changed("Yaw") })
 
-local Legit = Window:CreateTab({ Name = "Legit", Icon = "◉" })
+local Legit = Window:CreateTab({ Name = "Legit", Icon = "mouse" })
 local LegitMain = Legit:CreateSection({ Name = "Main", Side = "Left" })
 LegitMain:Toggle({ Name = "Enabled", Flag = "legit", Callback = changed("Legit Enabled") })
 local Aim = Legit:CreateSection({ Name = "Aimbot", Side = "Left" })
@@ -64,7 +64,7 @@ Trigger:Toggle({ Name = "Enabled", Flag = "trigger", Callback = changed("Trigger
 Trigger:Slider({ Name = "Hit Chance", Flag = "trigger_chance", Min = 0, Max = 100, Default = 80, Suffix = "%", Callback = changed("Hit Chance") })
 Trigger:Slider({ Name = "Reaction Time", Flag = "reaction", Min = 0, Max = 500, Default = 0, Suffix = "ms", Callback = changed("Reaction") })
 
-local Visuals = Window:CreateTab({ Name = "Visuals", Icon = "▣", Category = "COMMON" })
+local Visuals = Window:CreateTab({ Name = "Visuals", Icon = "image", Category = "COMMON" })
 local Display = Visuals:CreateSection({ Name = "View", Side = "Left" })
 Display:Toggle({ Name = "Enabled", Flag = "visuals", Callback = changed("Visuals") })
 Display:Colorpicker({ Name = "Accent Color", Flag = "visual_color", Default = Color3.fromRGB(76, 119, 255), Callback = changed("Color") })
@@ -74,11 +74,11 @@ Demo:Textbox({ Name = "Profile name", Flag = "profile", Default = "Default", Cal
 Demo:Keybind({ Name = "Action key", Flag = "action_key", Default = Enum.KeyCode.F, Callback = changed("Key pressed"), Changed = changed("Key changed") })
 Demo:Button({ Name = "Print flags", Callback = function() for name, value in pairs(Window.Flags) do print(name, value) end end })
 
-local Inventory = Window:CreateTab({ Name = "Inventory", Icon = "▤" })
+local Inventory = Window:CreateTab({ Name = "Inventory", Icon = "layers" })
 Inventory:CreateSection({ Name = "Inventory", Side = "Left" }):Label("Your controls go here")
-local Misc = Window:CreateTab({ Name = "Miscellaneous", Icon = "▦" })
+local Misc = Window:CreateTab({ Name = "Miscellaneous", Icon = "sliders-horizontal" })
 local Menu = Misc:CreateSection({ Name = "Menu", Side = "Left" })
 Menu:Label("Right Shift opens or hides the menu")
 Menu:Button({ Name = "Unload interface", Callback = function() Window:Destroy() end })
-local Extensions = Window:CreateTab({ Name = "Extensions", Icon = "✣", Category = "EXTENSIONS" })
+local Extensions = Window:CreateTab({ Name = "Extensions", Icon = "puzzle", Category = "EXTENSIONS" })
 Extensions:CreateSection({ Name = "Extensions", Side = "Left" }):Label("Add your own scripts here")

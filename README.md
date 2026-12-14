@@ -1,6 +1,6 @@
 # Neverlose UI for Roblox
 
-Luau UI-библиотека по предоставленным скриншотам меню Neverlose CS2: тёмное окно, синяя подсветка, боковая навигация, строка профиля, поиск и две колонки скруглённых секций. Интерфейс создаётся на клиенте в `gethui()` (если доступен) или `CoreGui`, с запасным вариантом `PlayerGui`. Библиотека не содержит игровых функций; подписи в примере демонстрационные. Внешний вид в Roblox и Solara ещё не проверен, поэтому попиксельное совпадение не гарантируется.
+Luau UI-библиотека по предоставленным скриншотам меню Neverlose CS2: тёмное окно, синяя подсветка, боковая навигация с иконками, строка профиля, поиск, всплывающие списки и две колонки скруглённых секций. При открытом окне включается размытие 3D-сцены Roblox. Интерфейс создаётся на клиенте в `gethui()` (если доступен) или `CoreGui`, с запасным вариантом `PlayerGui`. Библиотека не содержит игровых функций; подписи в примере демонстрационные. Внешний вид в Roblox и Solara ещё не проверен, поэтому попиксельное совпадение не гарантируется.
 
 ## Файлы
 
@@ -28,7 +28,7 @@ local Window = Library:CreateWindow({
     Profile = "Default",
     Keybind = Enum.KeyCode.RightShift, -- скрыть/показать
 })
-local Tab = Window:CreateTab({ Name = "Main", Icon = "◇", Category = "GENERAL" })
+local Tab = Window:CreateTab({ Name = "Main", Icon = "crosshair", Category = "GENERAL" })
 local Section = Tab:CreateSection({ Name = "General", Side = "Left" })
 local Toggle = Section:Toggle({
     Name = "Enabled", Flag = "enabled", Default = false,
@@ -42,8 +42,8 @@ print(Window.Flags.enabled)
 
 ### API
 
-- `Library:CreateWindow({Title, Subtitle, LogoText, User, AvatarText, Footer, Profile, Scope, Keybind})` → окно. `Keybind` по умолчанию `RightShift`. Кнопка × скрывает меню; горячая клавиша открывает его снова. Окно можно перетаскивать за заголовок.
-- `Window:CreateTab({Name, Icon, Category})` → вкладка; `Tab:Select()` выбирает её. `Category` добавляет заголовок в навигацию перед вкладкой.
+- `Library:CreateWindow({Title, Subtitle, LogoText, User, Avatar, AvatarText, Footer, Profile, Scope, Keybind, Blur, BlurSize})` → окно. `Keybind` по умолчанию `RightShift`. Кнопка × скрывает меню; горячая клавиша открывает его снова. Окно можно перетаскивать за заголовок.
+- `Window:CreateTab({Name, Icon, Category})` → вкладка; `Tab:Select()` выбирает её. `Category` добавляет заголовок в навигацию перед вкладкой. `Icon` принимает имя встроенной иконки (например, `crosshair`, `mouse`, `image`, `layers`, `sliders-horizontal`, `puzzle`, `settings`) или `rbxassetid://...`.
 - `Tab:CreateSection({Name, Side})` → секция. `Side`: `"Left"`/`1` или `"Right"`/`2`.
 - `Section:Label(text)`; `Section:Button({Name, Callback})`.
 - `Section:Toggle({Name, Flag, Default, Callback})`.
@@ -55,8 +55,10 @@ print(Window.Flags.enabled)
 - Для Toggle, Slider, Dropdown, Textbox, Colorpicker и Keybind доступны `:Get()` и `:Set(value, silent)`. `silent = true` подавляет callback. Начальные значения устанавливаются без вызова callback.
 - Значения с `Flag` доступны в `Window.Flags` и `Library.Flags`; имена флагов должны быть уникальны. `Window:SetVisible(boolean)`, `Window:Toggle()`, `Window:Destroy()` управляют окном.
 
-Поле поиска фильтрует элементы по названию. `Window:SetProfile(name)` меняет подпись профиля в верхней строке; сама строка профиля и подпись Global не управляют конфигурациями. Интерфейс не сохраняет конфигурацию на диск и не выполняет действия за элементы — прикрепите собственную логику в callbacks.
+По умолчанию `Blur = true`, `BlurSize = 12`; `Blur = false` отключает эффект. Roblox `BlurEffect` размывает **всю 3D-сцену**, а не только область позади окна; он не размывает другие ScreenGui и может зависеть от графических настроек. Эффект библиотеки выключается при скрытии и удаляется при `Destroy`, не изменяя другие эффекты. Поиск фильтрует элементы по названию. `Window:SetProfile(name)` меняет подпись профиля в верхней строке; сама строка профиля и подпись Global не управляют конфигурациями. Интерфейс не сохраняет конфигурацию на диск и не выполняет действия за элементы — прикрепите собственную логику в callbacks.
 
 ## Проверка
 
 `tests/smoke.lua` запускается из корня обычным Lua 5.3+ (`lua tests/smoke.lua`). Тест проверяет API, фильтр поиска и запуск примера на минимальных заглушках Roblox; он не проверяет внешний вид или совместимость в Solara.
+
+Иконки: спрайты [lucide-roblox](https://github.com/latte-soft/lucide-roblox) / Lucide; условия лицензий находятся в [`licenses/lucide-roblox.md`](licenses/lucide-roblox.md). Загрузка изображений зависит от доступности соответствующих Roblox asset ID.
