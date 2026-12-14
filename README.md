@@ -1,6 +1,6 @@
 # Neverlose UI for Roblox
 
-Luau UI-библиотека по предоставленным скриншотам меню Neverlose CS2: тёмное окно, синяя подсветка, боковая навигация с иконками, строка профиля, поиск, всплывающие списки и две колонки скруглённых секций. Значения палитры, размеры окна и семейство Noto Sans взяты из предоставленного проекта OverlayMenu (C++/DirectX). Акриловое размытие адаптировано из Fluent. Интерфейс создаётся на клиенте в `gethui()` (если доступен) или `CoreGui`, с запасным вариантом `PlayerGui`. Библиотека не содержит игровых функций; подписи в примере демонстрационные. Внешний вид в Roblox и Solara ещё не проверен, поэтому попиксельное совпадение не гарантируется.
+Luau UI-библиотека по предоставленным скриншотам меню Neverlose CS2: тёмное окно, настраиваемая подсветка, вложенные вкладки, поиск, всплывающие списки и 3D-превью персонажа. Пример по умолчанию открывает Visuals → Players по последнему присланному референсу. Значения палитры, размеры окна и семейство Noto Sans взяты из предоставленного проекта OverlayMenu (C++/DirectX). Акриловое размытие адаптировано из Fluent. Интерфейс создаётся на клиенте в `gethui()` (если доступен) или `CoreGui`, с запасным вариантом `PlayerGui`. Библиотека не содержит игровых функций; подписи в примере демонстрационные. Внешний вид в Roblox и Solara ещё не проверен, поэтому попиксельное совпадение не гарантируется.
 
 ## Файлы
 
@@ -42,13 +42,15 @@ print(Window.Flags.enabled)
 
 ### API
 
-- `Library:CreateWindow({Title, Subtitle, LogoText, User, Avatar, AvatarText, Footer, Profile, Scope, Keybind, Blur, BlurIntensity, BlurSize})` → окно. `Keybind` по умолчанию `RightShift`. Кнопка × скрывает меню; горячая клавиша открывает его снова. Окно можно перетаскивать за заголовок.
+- `Library:CreateWindow({Title, Subtitle, LogoText, User, Avatar, AvatarText, Footer, Profile, Scope, ShowScope, SearchCollapsed, Accent, Keybind, Blur, BlurIntensity, BlurSize})` → окно. `Keybind` по умолчанию `RightShift`. Кнопка × скрывает меню; горячая клавиша открывает его снова. Окно можно перетаскивать за заголовок.
 - `Window:CreateTab({Name, Icon, Category})` → вкладка; `Tab:Select()` выбирает её. `Category` добавляет заголовок в навигацию перед вкладкой. `Icon` принимает имя встроенной иконки (например, `crosshair`, `mouse`, `image`, `layers`, `sliders-horizontal`, `puzzle`, `settings`) или `rbxassetid://...`.
+- `Tab:CreateSubTab({Name, Icon})` → вложенная вкладка (один уровень). `Tab:SetExpanded(boolean)` раскрывает или скрывает дочерние вкладки.
+- `Tab:CreatePreview({Title, Name, Status, Details, Side, Height, Model})` → превью. По умолчанию копирует персонажа LocalPlayer в `ViewportFrame` и обновляет его после респавна; можно передать свой `Model` или изменить его через `Preview:SetModel(model)`. Доступны `SetName`, `SetStatus`, `SetDetails`, `SetVisible`, `Destroy`. Скрипты из копии удаляются. Это Roblox-аватар, а не модель CS2; подписи HP и статусов в примере декоративные.
 - `Tab:CreateSection({Name, Side})` → секция. `Side`: `"Left"`/`1` или `"Right"`/`2`.
 - `Section:Label(text)`; `Section:Button({Name, Callback})`.
-- `Section:Toggle({Name, Flag, Default, Callback})`.
+- `Section:Toggle({Name, Flag, Default, Callback, Color, ColorFlag, ColorCallback})`. Необязательный `Color` добавляет кнопку палитры; `:GetColor()` и `:SetColor(color, silent)` доступны у элемента.
 - `Section:Slider({Name, Flag, Min, Max, Step, Default, Suffix, Callback})`.
-- `Section:Dropdown({Name, Flag, Items, Default, Callback})`; `Dropdown:Refresh(items, default)` заменяет список.
+- `Section:Dropdown({Name, Flag, Items, Default, Callback, Color, ColorFlag, ColorCallback})`; поддерживает ту же необязательную палитру; `Dropdown:Refresh(items, default)` заменяет список.
 - `Section:Textbox({Name, Flag, Placeholder, Default, Callback})`; callback вызывается при потере фокуса.
 - `Section:Colorpicker({Name, Flag, Default, Callback})`; выбор цвета — кнопка образца и три поля RGB (0–255). Значение — `Color3`.
 - `Section:Keybind({Name, Flag, Default, Callback, Changed})`; `Callback` вызывается при нажатии, `Changed` — при изменении клавиши; Escape при назначении снимает привязку.
@@ -59,7 +61,7 @@ print(Window.Flags.enabled)
 
 ## Проверка
 
-`tests/smoke.lua` запускается из корня обычным Lua 5.3+ (`lua tests/smoke.lua`). Тест проверяет API, положение стекла и жизненный цикл эффекта, фильтр поиска и запуск примера на минимальных заглушках Roblox; он не проверяет реальный рендер, внешний вид или совместимость в Solara.
+`tests/smoke.lua` запускается из корня обычным Lua 5.3+ (`lua tests/smoke.lua`). Тест проверяет API, вложенные вкладки, копирование модели, палитру, положение стекла и жизненный цикл эффекта, фильтр поиска и запуск примера на минимальных заглушках Roblox; он не проверяет реальный рендер, внешний вид или совместимость в Solara.
 
 Иконки: спрайты [lucide-roblox](https://github.com/latte-soft/lucide-roblox) / Lucide; условия лицензий находятся в [`licenses/lucide-roblox.md`](licenses/lucide-roblox.md). Загрузка изображений зависит от доступности соответствующих Roblox asset ID.
 

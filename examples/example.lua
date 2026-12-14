@@ -9,6 +9,9 @@ local Window = Library:CreateWindow({
     Subtitle = "Counter-Strike 2",
     Profile = "Default",
     Scope = "Global",
+    ShowScope = false,
+    SearchCollapsed = true,
+    Accent = Color3.fromRGB(191, 255, 0),
     Footer = "Lifetime",
     Blur = true,
     BlurIntensity = 1,
@@ -67,11 +70,33 @@ Trigger:Slider({ Name = "Hit Chance", Flag = "trigger_chance", Min = 0, Max = 10
 Trigger:Slider({ Name = "Reaction Time", Flag = "reaction", Min = 0, Max = 500, Default = 0, Suffix = "ms", Callback = changed("Reaction") })
 
 local Visuals = Window:CreateTab({ Name = "Visuals", Icon = "image", Category = "COMMON" })
-local Display = Visuals:CreateSection({ Name = "View", Side = "Left" })
-Display:Toggle({ Name = "Enabled", Flag = "visuals", Callback = changed("Visuals") })
-Display:Colorpicker({ Name = "Accent Color", Flag = "visual_color", Default = Color3.fromRGB(76, 119, 255), Callback = changed("Color") })
-Display:Slider({ Name = "Opacity", Flag = "opacity", Min = 0, Max = 100, Default = 80, Suffix = "%", Callback = changed("Opacity") })
-local Demo = Visuals:CreateSection({ Name = "Controls", Side = "Right" })
+local PlayersPage = Visuals:CreateSubTab({ Name = "Players", Icon = "user" })
+local Enemy = PlayersPage:CreateSection({ Name = "Enemy", Side = "Left" })
+Enemy:Toggle({ Name = "Enabled", Flag = "players_enabled", Default = true, Callback = changed("Players") })
+Enemy:Toggle({ Name = "Offscreen Arrow", Flag = "offscreen", Default = false,
+    Color = Color3.fromRGB(245, 245, 245), ColorFlag = "offscreen_color", Callback = changed("Offscreen Arrow") })
+Enemy:Toggle({ Name = "Sounds", Flag = "sounds", Default = false,
+    Color = Color3.fromRGB(255, 76, 132), ColorFlag = "sounds_color", Callback = changed("Sounds") })
+
+local EnemyModel = PlayersPage:CreateSection({ Name = "Enemy Model", Side = "Left" })
+local modes = { "Disabled", "Default", "Flat", "Wireframe" }
+EnemyModel:Dropdown({ Name = "Player", Flag = "model_player", Items = modes, Color = Color3.fromRGB(145, 175, 255), ColorFlag = "model_player_color", Callback = changed("Player") })
+EnemyModel:Dropdown({ Name = "Behind Walls", Flag = "model_walls", Items = modes, Color = Color3.fromRGB(145, 175, 255), ColorFlag = "model_walls_color", Callback = changed("Behind Walls") })
+EnemyModel:Dropdown({ Name = "On Shot", Flag = "model_shot", Items = modes, Color = Color3.fromRGB(208, 227, 221), ColorFlag = "model_shot_color", Callback = changed("On Shot") })
+EnemyModel:Dropdown({ Name = "History", Flag = "model_history", Items = modes, Color = Color3.fromRGB(220, 220, 220), ColorFlag = "model_history_color", Callback = changed("History") })
+EnemyModel:Dropdown({ Name = "Ragdolls", Flag = "model_ragdoll", Items = modes, Color = Color3.fromRGB(145, 175, 255), ColorFlag = "model_ragdoll_color", Callback = changed("Ragdolls") })
+EnemyModel:Toggle({ Name = "Kill Effect", Flag = "kill_effect", Default = true, Color = Color3.fromRGB(145, 175, 255), ColorFlag = "kill_effect_color", Callback = changed("Kill Effect") })
+EnemyModel:Toggle({ Name = "Glow", Flag = "glow", Default = false, Color = Color3.fromRGB(187, 147, 218), ColorFlag = "glow_color", Callback = changed("Glow") })
+
+-- The viewport is a private copy of the local Roblox avatar, not a CS2 model.
+PlayersPage:CreatePreview({ Title = "ENEMIES", Name = "Neverlose", Side = "Right" })
+
+local World = Visuals:CreateSubTab({ Name = "World", Icon = "globe" })
+local View = World:CreateSection({ Name = "View", Side = "Left" })
+View:Toggle({ Name = "Enabled", Flag = "world_enabled", Callback = changed("World") })
+View:Colorpicker({ Name = "Accent Color", Flag = "visual_color", Default = Color3.fromRGB(76, 119, 255), Callback = changed("Color") })
+View:Slider({ Name = "Opacity", Flag = "opacity", Min = 0, Max = 100, Default = 80, Suffix = "%", Callback = changed("Opacity") })
+local Demo = World:CreateSection({ Name = "Controls", Side = "Right" })
 Demo:Textbox({ Name = "Profile name", Flag = "profile", Default = "Default", Callback = function(value) Window:SetProfile(value) end })
 Demo:Keybind({ Name = "Action key", Flag = "action_key", Default = Enum.KeyCode.F, Callback = changed("Key pressed"), Changed = changed("Key changed") })
 Demo:Button({ Name = "Print flags", Callback = function() for name, value in pairs(Window.Flags) do print(name, value) end end })
@@ -84,3 +109,6 @@ Menu:Label("Right Shift opens or hides the menu")
 Menu:Button({ Name = "Unload interface", Callback = function() Window:Destroy() end })
 local Extensions = Window:CreateTab({ Name = "Extensions", Icon = "puzzle", Category = "EXTENSIONS" })
 Extensions:CreateSection({ Name = "Extensions", Side = "Left" }):Label("Add your own scripts here")
+
+-- Open the Players page shown in the reference by default.
+PlayersPage:Select()

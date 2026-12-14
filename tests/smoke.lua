@@ -50,7 +50,10 @@ vectorMeta.__sub = function(a, b) return Vector3.new(a.X-b.X, a.Y-b.Y, a.Z-b.Z) 
 vectorMeta.__mul = function(a, b) return Vector3.new(a.X*b, a.Y*b, a.Z*b) end
 vectorMeta.__div = function(a, b) return Vector3.new(a.X/b, a.Y/b, a.Z/b) end
 Vector3 = { new = function(x, y, z) return setmetatable({ X = x, Y = y, Z = z }, vectorMeta) end }
-CFrame = { fromMatrix = function(pos, x, y, z) return { Position = pos, XVector = x, YVector = y, ZVector = z } end }
+CFrame = {
+    fromMatrix = function(pos, x, y, z) return { Position = pos, XVector = x, YVector = y, ZVector = z } end,
+    lookAt = function(pos, target) return { Position = pos, Target = target } end,
+}
 TweenInfo = { new = function(...) return { ... } end }
 function math.clamp(n, low, high) return math.max(low, math.min(high, n)) end
 function table.find(t, value) for i, v in ipairs(t) do if v == value then return i end end end
@@ -58,7 +61,9 @@ function warn(message) io.stderr:write(message .. "\n") end
 
 local methods = {}
 function methods:IsA(class)
-    return self._class == class or (class == "GuiObject" and (self._class == "Frame" or self._class == "ScrollingFrame" or self._class == "TextButton" or self._class == "TextLabel" or self._class == "TextBox" or self._class == "ImageLabel"))
+    return self._class == class or (class == "BasePart" and self._class == "Part")
+        or (class == "LuaSourceContainer" and (self._class == "Script" or self._class == "LocalScript" or self._class == "ModuleScript"))
+        or (class == "GuiObject" and (self._class == "Frame" or self._class == "ScrollingFrame" or self._class == "TextButton" or self._class == "TextLabel" or self._class == "TextBox" or self._class == "ImageLabel" or self._class == "ViewportFrame"))
 end
 function methods:GetChildren() return self._children end
 function methods:FindFirstChildOfClass(class)
@@ -69,6 +74,7 @@ function methods:GetPropertyChangedSignal(name)
     return self._signals[name]
 end
 function methods:Destroy() self._destroyed = true end
+function methods:CaptureFocus() self._focused = true end
 local eventNames = { InputBegan = true, InputChanged = true, InputEnded = true, MouseButton1Click = true, FocusLost = true, MouseEnter = true, MouseLeave = true }
 local instanceMeta = {
     __index = function(self, key)
@@ -141,6 +147,57 @@ assert(window.Root.Size.X.Offset == 800 and window.Root.Size.Y.Offset == 613)
 local tab = window:CreateTab({ Name = "Main", Category = "GENERAL" })
 assert(tab._navIcon:IsA("ImageLabel") and tab._navIcon.Image:find("rbxassetid://", 1, true))
 assert(tab._navText.FontFace.Family == "rbxassetid://12187370747" and tab._navText.FontFace.Weight == Enum.FontWeight.Medium)
+local parent = window:CreateTab({ Name = "Visuals" })
+local later = window:CreateTab({ Name = "Later" })
+local nested = parent:CreateSubTab({ Name = "Players", Icon = "user" })
+local nested2 = parent:CreateSubTab({ Name = "World", Icon = "globe" })
+assert(not nested._navSlot.Visible and nested._navSlot.LayoutOrder > parent._navSlot.LayoutOrder)
+assert(nested2._navSlot.LayoutOrder < later._navSlot.LayoutOrder)
+nested:Select()
+assert(parent._expanded and nested._navSlot.Visible and nested._page.Visible and not tab._page.Visible)
+parent._button.MouseButton1Click:Fire()
+assert(not parent._expanded and not nested._navSlot.Visible and parent._page.Visible)
+parent._button.MouseButton1Click:Fire()
+assert(parent._expanded and nested._page.Visible)
+local preview = nested:CreatePreview({ Name = "Preview" })
+assert(preview.Viewport:IsA("ViewportFrame"))
+local source = Instance.new("Model"); source.Archivable = false
+local modelClone = Instance.new("Model")
+local clonedScript = Instance.new("Script")
+local clonedPart = Instance.new("Part")
+modelClone.GetDescendants = function() return { clonedScript, clonedPart } end
+modelClone.GetBoundingBox = function() return { Position = Vector3.new(0, 1, 0) }, Vector3.new(2, 5, 1) end
+modelClone.GetPivot = function() return { LookVector = Vector3.new(0, 0, -1) } end
+source.Clone = function() assert(source.Archivable); return modelClone end
+assert(preview:SetModel(source))
+assert(source.Archivable == false and clonedScript._destroyed and clonedPart.Anchored and clonedPart.CanCollide == false)
+assert(preview._model == modelClone and preview.Viewport.CurrentCamera.CFrame ~= nil)
+preview:SetModel(nil); assert(modelClone._destroyed and preview._model == nil)
+preview:SetName("Other"); preview:SetStatus("75 HP"); preview:SetDetails("VISIBLE")
+preview:Destroy(); preview:Destroy(); assert(preview.Frame._destroyed and not preview:SetModel(source))
+local player = services.Players.LocalPlayer
+player.CharacterAdded, player.CharacterAppearanceLoaded = signal(), signal()
+local respawnSource = Instance.new("Model"); respawnSource.Archivable = false
+local cloneCount = 0
+respawnSource.Clone = function()
+    cloneCount = cloneCount + 1
+    local clone = Instance.new("Model")
+    clone.GetDescendants = function() return {} end
+    clone.GetBoundingBox = function() return { Position = Vector3.new(0, 0, 0) }, Vector3.new(2, 5, 2) end
+    clone.GetPivot = function() return { LookVector = Vector3.new(0, 0, -1) } end
+    return clone
+end
+player.Character = respawnSource
+local autoPreview = nested:CreatePreview({})
+assert(cloneCount == 1 and autoPreview._model and respawnSource.Archivable == false)
+local oldClone = autoPreview._model
+player.CharacterAdded:Fire(respawnSource)
+assert(cloneCount == 2 and oldClone._destroyed and autoPreview._model ~= oldClone)
+autoPreview:Destroy()
+player.CharacterAdded:Fire(respawnSource)
+assert(cloneCount == 2)
+player.Character, player.CharacterAdded, player.CharacterAppearanceLoaded = nil, nil, nil
+tab:Select()
 local section = tab:CreateSection({ Name = "Controls", Side = "Right" })
 local calls = 0
 local toggle = section:Toggle({ Flag = "t", Default = true, Callback = function(v) calls = calls + 1; assert(v == false) end })
@@ -184,6 +241,23 @@ tab._page.CanvasPosition = Vector2.new(0, 20); assert(window._popup == nil)
 dropdown:Set("invalid"); assert(dropdown:Get() == "B")
 dropdown:Refresh({ "C", "D" }, "C"); assert(dropdown:Get() == "C")
 dropdown:Refresh({ "E" }); assert(dropdown:Get() == nil)
+local swatchColor = Color3.fromRGB(100, 150, 200)
+local tintToggle = section:Toggle({ Name = "Tint toggle", Color = swatchColor, ColorFlag = "swatch" })
+assert(tintToggle:GetColor() == swatchColor and window.Flags.swatch == swatchColor)
+local swatch
+for _, object in ipairs(instances) do if object.Name == "ColorSwatch" then swatch = object end end
+assert(swatch); swatch.MouseButton1Click:Fire()
+assert(window._popup and window._popup.frame.Name == "ColorPalette")
+local palette
+for _, child in ipairs(window._popup.frame._children) do if child:IsA("ScrollingFrame") then palette = child end end
+assert(palette)
+local chip
+for _, child in ipairs(palette._children) do if child:IsA("TextButton") then chip = child; break end end
+assert(chip); chip.MouseButton1Click:Fire()
+assert(window._popup == nil and tintToggle:GetColor() ~= swatchColor and window.Flags.swatch == tintToggle:GetColor())
+local tintDropdown = section:Dropdown({ Name = "Model", Items = { "Off", "On" }, Color = swatchColor, ColorFlag = "model_color" })
+assert(tintDropdown:GetColor() == swatchColor and window.Flags.model_color == swatchColor)
+tintDropdown:SetColor(Color3.fromRGB(1, 2, 3)); assert(math.floor(window.Flags.model_color.B * 255 + 0.5) == 3)
 local textbox = section:Textbox({ Flag = "text", Default = "abc" })
 textbox:Set(42); assert(textbox:Get() == "42" and window.Flags.text == "42")
 local color = section:Colorpicker({ Name = "Tint", Flag = "tint", Default = Color3.fromRGB(10, 20, 30) })
@@ -198,7 +272,7 @@ end
 assert(search)
 search.Text = "tint"
 assert(section._wrapper.Visible == true)
-for _, entry in ipairs(section._entries) do assert(entry.object.Visible == (entry.name == "Tint")) end
+for _, entry in ipairs(section._entries) do assert(entry.object.Visible == (string.find(string.lower(entry.name), "tint", 1, true) ~= nil)) end
 search.Text = "not-a-control"; assert(section._wrapper.Visible == false)
 search.Text = ""; assert(section._wrapper.Visible == true)
 window:SetProfile("Test profile")
@@ -214,8 +288,20 @@ window:Destroy(); window:Destroy()
 input.InputBegan:Fire({ KeyCode = Enum.KeyCode.G }, false); assert(hits == 2)
 assert(window.Gui._destroyed and window.Blur._destroyed and window._blurGlass._destroyed and externalBlur.Enabled and not externalBlur._destroyed)
 runService.RenderStepped:Fire()
-local noBlurWindow = Library:CreateWindow({ Blur = false })
+local lime = Color3.fromRGB(191, 255, 0)
+local noBlurWindow = Library:CreateWindow({ Blur = false, SearchCollapsed = true, Accent = lime })
 assert(noBlurWindow.Blur == nil and noBlurWindow._blurGlass == nil)
+local noBlurTab = noBlurWindow:CreateTab({ Name = "Color test" })
+assert(noBlurTab._navIcon.ImageColor3 == lime)
+local collapsedSearch, collapsedButton
+for _, object in ipairs(instances) do
+    if object.Name == "SearchInput" then collapsedSearch = object end
+    if object.Name == "SearchButton" then collapsedButton = object end
+end
+assert(collapsedSearch and not collapsedSearch.Visible)
+collapsedButton.MouseButton1Click:Fire(); assert(collapsedSearch.Visible and collapsedSearch._focused)
+collapsedSearch.Text = "test"
+collapsedButton.MouseButton1Click:Fire(); assert(not collapsedSearch.Visible and collapsedSearch.Text == "")
 noBlurWindow:Destroy()
 local zeroBlurWindow = Library:CreateWindow({ BlurIntensity = 0 })
 assert(zeroBlurWindow.Blur == nil)
