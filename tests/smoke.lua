@@ -130,7 +130,9 @@ local instanceMeta = {
     end,
 }
 local instances = {}
+local nativeBlurSupported = false
 Instance = { new = function(class)
+    if class == "UIBlur" and not nativeBlurSupported then error("UIBlur unavailable") end
     local object = setmetatable({ _class = class, _children = {}, _signals = {}, _events = {},
         _props = { Enabled = true, Visible = true, AbsoluteContentSize = { Y = 0 }, AbsolutePosition = { X = 0, Y = 0 }, AbsoluteSize = { X = 800, Y = 600 } } }, instanceMeta)
     table.insert(instances, object)
@@ -178,7 +180,7 @@ local externalBlur = Instance.new("BlurEffect")
 externalBlur.Enabled = true
 externalBlur.Parent = services.Lighting
 local window = Library:CreateWindow({ Title = "Test" })
-assert(window.Blur and window.Blur:IsA("DepthOfFieldEffect") and window.Blur.Enabled and externalBlur.Enabled)
+assert(window.Blur and window.Blur:IsA("DepthOfFieldEffect") and window.BlurMode == "Acrylic" and window.Blur.Enabled and externalBlur.Enabled)
 assert(window.Blur.FarIntensity == 0 and window._blurGlass.Material == Enum.Material.Glass)
 runService.RenderStepped:Fire()
 assert(window._blurGlass.Parent == camera and window._blurGlass.Transparency == 0.98)
@@ -219,11 +221,15 @@ local tab = window:CreateTab({ Name = "Main", Category = "GENERAL" })
 assert(tab._navIcon:IsA("ImageLabel") and tab._navIcon.Image:find("rbxassetid://", 1, true))
 assert(tab._navText.FontFace.Family == "rbxassetid://12187370747" and tab._navText.FontFace.Weight == Enum.FontWeight.Medium)
 local sidebar = window.Root:FindFirstChild("Sidebar")
+do
+    local subtitle = sidebar and sidebar:FindFirstChild("Subtitle")
+    assert(subtitle and subtitle.Text == "Fling Things and People" and subtitle.FontFace.Family == "rbxassetid://12187370747")
+end
 local logoFrame = sidebar and sidebar:FindFirstChild("Logo")
 local referenceLogoFrame = logoFrame and logoFrame:FindFirstChild("ReferenceLogo")
 assert(referenceLogoFrame and referenceLogoFrame.Size.X.Offset == 23 and referenceLogoFrame:FindFirstChild("ReferenceLogoPixel"))
 local parent = window:CreateTab({ Name = "Visuals" })
-assert(parent._navText.TextSize == 13 and parent._navIcon.Image == "")
+assert(parent._navText.TextSize == 19 and parent._navIcon.Image == "")
 local glyphPixel = parent._navIcon:FindFirstChild("ReferenceGlyphPixel")
 assert(glyphPixel and glyphPixel:IsA("Frame"))
 local glyphTint = Color3.fromRGB(30, 160, 230)
@@ -291,12 +297,43 @@ player.Character = respawnSource
 local autoPreview = nested:CreatePreview({})
 assert(cloneCount == 1 and autoPreview._model and respawnSource.Archivable == false)
 local oldClone = autoPreview._model
+do
+local brokenSource = Instance.new("Model"); brokenSource.Clone = function() error("clone failed") end
+assert(not autoPreview:SetModel(brokenSource) and autoPreview._model == oldClone and not oldClone._destroyed)
+player.CharacterAdded:Fire(brokenSource); assert(cloneCount == 1 and autoPreview._model == oldClone)
+end
 player.CharacterAdded:Fire(respawnSource)
 assert(cloneCount == 2 and oldClone._destroyed and autoPreview._model ~= oldClone)
 autoPreview:Destroy()
 player.CharacterAdded:Fire(respawnSource)
 assert(cloneCount == 2)
 player.Character, player.CharacterAdded, player.CharacterAppearanceLoaded = nil, nil, nil
+do
+local playerSection = nested:CreateSection({ Name = "Player dropdowns" })
+playerSection:Dropdown({ Name = "Material", Items = { "Off", "Glow" } })
+local playerRow = playerSection._entries[#playerSection._entries].object
+local playerButton = playerRow:FindFirstChild("DropdownButton")
+playerButton.AbsolutePosition = { X = 300, Y = 100 }; playerButton.AbsoluteSize = { X = 134, Y = 24 }
+playerButton.MouseButton1Click:Fire()
+assert(window._popup.width == 134 and window._popup.height == 78 and window._popup.placement == "center")
+local playerScroll = window._popup.frame:FindFirstChildOfClass("ScrollingFrame")
+local playerOption
+for _, child in ipairs(playerScroll:GetChildren()) do if child.Name == "DropdownOption" then playerOption = child; break end end
+local playerCaption, playerMark
+for _, child in ipairs(playerOption:GetChildren()) do
+    if child:IsA("TextLabel") then playerCaption = child elseif child:IsA("ImageLabel") then playerMark = child end
+end
+assert(playerCaption.TextSize == 17 and playerCaption.Position.X.Offset == 12 and not playerMark.Visible)
+window._closePopup()
+playerSection:MultiDropdown({ Name = "Flags", Items = { "Visible", "Hidden" } })
+local multiPlayerRow = playerSection._entries[#playerSection._entries].object
+multiPlayerRow.AbsolutePosition = { X = 200, Y = 100 }; multiPlayerRow.AbsoluteSize = { X = 268, Y = 24 }
+local playerMultiButton = multiPlayerRow:FindFirstChild("DropdownButton")
+playerMultiButton.AbsoluteSize = { X = 134, Y = 24 }; playerMultiButton.MouseButton1Click:Fire()
+assert(window._popup.placement == "right-quarter" and window._popup.frame.Position.X.Offset == 475)
+assert(window._popup.frame.Position.Y.Offset == 92)
+window._closePopup()
+end
 tab:Select()
 local section = tab:CreateSection({ Name = "Controls", Side = "Right" })
 assert(section._wrapper.Parent.Position.X.Offset == 318.5 and section._wrapper.Parent.Position.Y.Offset == 15)
@@ -326,6 +363,16 @@ slider:Set(50); assert(slider:Get() == 10)
 slider:Set(-5); assert(slider:Get() == 0)
 sliderValue.Text = "9"; sliderValue.FocusLost:Fire(); assert(slider:Get() == 10)
 sliderValue.Text = "invalid"; sliderValue.FocusLost:Fire(); assert(slider:Get() == 10 and tonumber(sliderValue.Text) == 10)
+do
+tweenService.deferred = true; tweenService.pending = {}
+slider:Set(2); assert(slider:Get() == 2 and window.Flags.s == 2)
+local firstSliderTween = tweenService.pending[#tweenService.pending]
+assert(firstSliderTween.object == slider._sliderMotion and firstSliderTween.info[1] == 0.12 and firstSliderTween.properties.Value == 0.2)
+slider:Set(8); assert(firstSliderTween.cancelled and slider:Get() == 8)
+local secondSliderTween = tweenService.pending[#tweenService.pending]
+secondSliderTween:Finish(); assert(math.abs(slider._sliderMotion.Value - 0.8) < 0.0001)
+tweenService.deferred = false; tweenService.pending = {}
+end
 local dropdown = section:Dropdown({ Flag = "d", Items = { "A", "B" }, Default = "B" })
 assert(dropdown:Get() == "B")
 local trigger
@@ -336,7 +383,7 @@ assert(section._entries[1].object.Size.Y.Offset == 24)
 assert(not section._entries[1].separator.Visible and section._entries[2].separator.Visible)
 local controlLabel
 for _, child in ipairs(section._entries[1].object:GetChildren()) do if child:IsA("TextLabel") then controlLabel = child end end
-assert(controlLabel and controlLabel.TextSize == 13)
+assert(controlLabel and controlLabel.TextSize == 17)
 trigger.MouseButton1Click:Fire()
 assert(window._popup and window._popup.frame.Name == "DropdownPopup")
 assert(window._popup.frame.Parent.Name == "PopupLayer")
@@ -392,6 +439,8 @@ assert(picker.Size.X.Offset == 265 and picker.Size.Y.Offset == 345)
 local sv, hue, opacity = picker:FindFirstChild("SaturationValue"), picker:FindFirstChild("HueBar"), picker:FindFirstChild("OpacityBar")
 local hex, alphaField = picker:FindFirstChild("HexInput"), picker:FindFirstChild("OpacityInput")
 assert(sv and sv.Size.X.Offset == 245 and sv.Size.Y.Offset == 245 and hue.Position.Y.Offset == 267 and opacity.Position.Y.Offset == 287)
+assert(picker:FindFirstChild("SVMarker").Size.X.Offset == 16 and picker:FindFirstChild("HueMarker").Size.Y.Offset == 20)
+assert(picker:FindFirstChild("OpacityMarker").Size.X.Offset == 14)
 assert(hex.Text == "#6496C8FF" and alphaField.Text == "100%")
 hex.Text = "#FF000080"; hex.FocusLost:Fire()
 assert(tintToggle:GetColor().R == 1 and tintToggle:GetColor().G == 0 and math.abs(tintToggle:GetAlpha() - 128/255) < 0.00001)
@@ -755,6 +804,19 @@ local reverse = noBlurWindow._pageTween; assert(reverse.properties.GroupTranspar
 reverse:Finish(); assert(not noBlurWindow._pageTween and thirdTab._page.Visible)
 tweenService.deferred = false; tweenService.pending = {}
 noBlurWindow:Destroy()
+do
+nativeBlurSupported = true
+local nativeWindow = Library:CreateWindow({ BlurIntensity = 0.5 })
+assert(nativeWindow.BlurMode == "Native" and nativeWindow.Blur:IsA("UIBlur") and nativeWindow.Blur.Parent == nativeWindow.Root)
+assert(nativeWindow.Blur.Strength == Enum.UIBlurStrength.Medium and #nativeWindow._blurPieces == 0)
+nativeWindow:SetVisible(false); assert(not nativeWindow.Blur.Enabled)
+nativeWindow:SetVisible(true); assert(nativeWindow.Blur.Enabled)
+nativeWindow:Destroy(); assert(nativeWindow.Blur._destroyed)
+local forcedAcrylic = Library:CreateWindow({ BlurMode = "Acrylic" })
+assert(forcedAcrylic.BlurMode == "Acrylic" and forcedAcrylic.Blur:IsA("DepthOfFieldEffect"))
+forcedAcrylic:Destroy()
+nativeBlurSupported = false
+end
 local zeroBlurWindow = Library:CreateWindow({ BlurIntensity = 0 })
 assert(zeroBlurWindow.Blur == nil)
 zeroBlurWindow:Destroy()

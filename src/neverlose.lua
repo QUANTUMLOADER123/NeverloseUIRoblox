@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "4.0.0", Flags = {} }
+local Library = { Version = "4.1.0", Flags = {} }
 -- Port of the unit-scale geometry in menu_core.h and players_ui.h. Roblox
 -- UIScale scales this coordinate system as a whole. Font metrics are from
 -- the supplied NotoSans-Regular.ttf at 13px/10px (FreeType: 18px/14px).
@@ -63,6 +63,27 @@ end
 local regularFont = makeFont(Enum.FontWeight.Regular)
 local mediumFont = makeFont(Enum.FontWeight.Medium)
 local semiboldFont = makeFont(Enum.FontWeight.SemiBold)
+-- Roblox TextSize describes the full font bounding height, whereas the
+-- original FreeType code sets the em size. The bundled faces' head-table
+-- bounds are 2705/2048 em for Regular and 1461/1000 em for Medium/SemiBold.
+-- Converting avoids rendering the same nominal 13px font several pixels too
+-- small in Roblox. Different cloud-font revisions can still rasterize differently.
+local function fontPixels(emSize, weight)
+    return math.floor(emSize * (weight == "medium" and 1.461 or weight == "semibold" and 1.461 or 2705 / 2048) + 0.5)
+end
+
+-- FreeType NotoSans-Regular advances, 13px, from the supplied source font.
+-- Used for the reference dropdown width (the GUI text is still rendered by Roblox).
+local regularAdvances13 = { 3,4,5,8,7,11,10,3,4,4,7,7,3,4,3,5,7,7,7,7,7,7,7,7,7,7,3,3,7,7,7,6,12,8,8,8,9,7,7,9,10,4,4,8,7,12,10,10,8,10,8,7,7,10,8,12,8,7,7,4,5,4,7,6,8,7,8,6,8,7,4,8,8,3,3,7,3,12,8,8,8,8,5,6,5,8,7,10,7,7,6,5,7,5,7 }
+local function referenceTextWidth(text)
+    local width = 0
+    local ok = pcall(function()
+        for _, cp in utf8.codes(tostring(text)) do
+            width = width + (regularAdvances13[cp - 31] or 7)
+        end
+    end)
+    return ok and width or #tostring(text) * 7
+end
 
 local childOrder = setmetatable({}, { __mode = "k" })
 local function create(class, properties, parent)
@@ -93,7 +114,7 @@ local function list(object, gap)
 end
 local function label(parent, text, size, color)
     return create("TextLabel", { BackgroundTransparency = 1, Size = size, Text = tostring(text or ""),
-        TextColor3 = color or theme.text, TextSize = 13, Font = Enum.Font.BuilderSans,
+        TextColor3 = color or theme.text, TextSize = fontPixels(13), Font = Enum.Font.BuilderSans,
         TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, parent)
 end
 local function button(parent, text, size, color)
@@ -341,6 +362,18 @@ local referenceGlyphs = {
         "feffffffab0000000000000000",
         "719f9f9f5c0000000000000000",
     },
+    ["check"] = {13, 10, -1, 11,
+        "00000000000000000000000000",
+        "000000000000000000003fd22f",
+        "0000000000000000003ff4e91b",
+        "00000000000000003ff4e92a00",
+        "007c4a000000003ff4e92a0000",
+        "00d2fb5500003ff4e92a000000",
+        "001cdcfb563ff4e92a00000000",
+        "00001cdcfcf5e92a0000000000",
+        "0000001cdbe92a000000000000",
+        "00000000090e00000000000000",
+    },
 }
 local referenceLogo = {
     "000000005abcff24ffffffffffffffffffffffffffffff34000000000000000044aaff14fdfeffebfffffffffffffffeffffff300098ff02d6efff66ffffffffffffffffffffffff0000000000000000000000000000000000000000",
@@ -357,6 +390,7 @@ local referenceLogo = {
     "035188ff0b9dfcffd4eeffffd2edfffffbfdffd703528a0503528adc0264a8ff0b9cffffd2edffffd2edffffe9f7ffe794b3cc40025893ff49b6feffd3edffffd2edffffd2edffffd2edffffd2edffffd2edffffe2f3ffeeffffffd2",
     "035289ff0172c0ff0172c0fe008def8a0097ff090000000003528a2d035189fa026db8ff0171c0ff0087e4980096ff3403528a1c03548eff0172c0ff0171c0ff0171c0ff0171c0ff0171c0ff0171c0ff017bd0c40097ff4700000000",
 }
+
 local function referenceIcon(object, glyph)
     local width, height, left, advance = glyph[1], glyph[2], glyph[3], glyph[4]
     local pixels = {}
@@ -807,7 +841,23 @@ function Library:CreateWindow(options)
     local intensity = tonumber(options.BlurIntensity)
     if intensity == nil and tonumber(options.BlurSize) then intensity = tonumber(options.BlurSize) / 12 end
     intensity = math.clamp(intensity or 1, 0, 1)
-    if options.Blur ~= false and intensity > 0 then
+    -- Prefer Roblox's native backdrop blur where the Studio beta is enabled.
+    -- Instance creation is feature-detected: in current live clients it can be
+    -- unavailable, and the fallback only blurs the 3D scene, not ScreenGuis.
+    if options.Blur ~= false and intensity > 0 and options.BlurMode ~= "Acrylic" then
+        local native
+        local ok = pcall(function()
+            native = Instance.new("UIBlur")
+            native.Name = "NeverloseBackdropBlur"
+            native.Strength = intensity <= 1 / 3 and Enum.UIBlurStrength.Light or (intensity <= 2 / 3 and Enum.UIBlurStrength.Medium or Enum.UIBlurStrength.Heavy)
+            native.Color = Color3.fromRGB(255, 255, 255)
+            native.Transparency = 0
+            native.Enabled = true
+            native.Parent = root
+        end)
+        if ok then blur = native else if native then native:Destroy() end end
+    end
+    if options.Blur ~= false and intensity > 0 and not blur then
         local ok, err = pcall(function()
             blur = create("DepthOfFieldEffect", { Name = "NeverloseAcrylic", FarIntensity = 0,
                 InFocusRadius = 0.1, NearIntensity = intensity, Enabled = true }, Lighting)
@@ -835,6 +885,7 @@ function Library:CreateWindow(options)
         end
     end
     window.Blur, window._blurGlass, window._blurPieces = blur, glass, acrylicPieces
+    window.BlurMode = not blur and "None" or (glass and "Acrylic" or "Native")
     local function hideAcrylic()
         for _, piece in ipairs(acrylicPieces) do piece.part.Transparency = 1 end
     end
@@ -898,16 +949,20 @@ function Library:CreateWindow(options)
     window._closePopup = closePopup
     local function updatePopupPosition(popup)
         if window._popup ~= popup then return end
-        local pos, size = popup.anchor.AbsolutePosition, popup.anchor.AbsoluteSize
+        local anchor = popup.positionAnchor or popup.anchor
+        local pos, size = anchor.AbsolutePosition, anchor.AbsoluteSize
         local layerPos, layerSize = popupLayer.AbsolutePosition, popupLayer.AbsoluteSize
         local anchorX, anchorY = pos.X - layerPos.X, pos.Y - layerPos.Y
         local x, y
         if popup.placement == "right" then
             local gap = popup.gap or 7
             x, y = anchorX + size.X + gap, anchorY
-            if x + popup.width > layerSize.X - 4 and anchorX - popup.width - gap >= 4 then
+            if not popup.noFlip and x + popup.width > layerSize.X - 4 and anchorX - popup.width - gap >= 4 then
                 x = anchorX - popup.width - gap
             end
+        elseif popup.placement == "right-quarter" then
+            local gap = popup.gap or 7
+            x, y = anchorX + size.X + gap, anchorY + size.Y * 0.5 - popup.height * 0.25
         elseif popup.placement == "center" then
             x = anchorX + (size.X - popup.width) * 0.5
             y = anchorY + (size.Y - popup.height) * 0.5
@@ -915,8 +970,10 @@ function Library:CreateWindow(options)
             x, y = anchorX, anchorY + size.Y + 5
             if y + popup.height > layerSize.Y then y = anchorY - popup.height - 5 end
         end
-        x = math.clamp(x, 4, math.max(4, layerSize.X - popup.width - 4))
-        y = math.clamp(y, 4, math.max(4, layerSize.Y - popup.height - 4))
+        local margin = popup.referenceFit and 0 or 4
+        x = math.clamp(x, margin, math.max(margin, layerSize.X - popup.width - margin))
+        y = math.clamp(y, margin, math.max(margin, layerSize.Y - popup.height - margin))
+        if popup.referenceFit then x, y = math.floor(x), math.floor(y) end
         popup.frame.Position = UDim2.fromOffset(x, y)
     end
     local scale = create("UIScale", { Scale = 1 }, root)
@@ -951,12 +1008,13 @@ function Library:CreateWindow(options)
     corner(logo, 8)
     if options.LogoText then
         local logoText = label(logo, options.LogoText, UDim2.fromScale(1, 1), Color3.fromRGB(225, 242, 255))
-        logoText.TextXAlignment = Enum.TextXAlignment.Center; logoText.FontFace = semiboldFont; logoText.TextSize = 13
+        logoText.TextXAlignment = Enum.TextXAlignment.Center; logoText.FontFace = semiboldFont; logoText.TextSize = fontPixels(13, "semibold")
     else renderReferenceLogo(logo) end
     local brand = label(sidebar, options.Title or "Neverlose", UDim2.new(1, -67, 0, 21), theme.text)
-    brand.Position = UDim2.fromOffset(60, 13); brand.Size = UDim2.new(1, -65, 0, 17); brand.FontFace = semiboldFont; brand.TextSize = 14
-    local subbrand = label(sidebar, options.Subtitle or "Counter-Strike 2", UDim2.new(1, -67, 0, 14), theme.dim)
-    subbrand.Position = UDim2.fromOffset(60, 32); subbrand.Size = UDim2.new(1, -65, 0, 11); subbrand.FontFace = mediumFont; subbrand.TextSize = 8
+    brand.Position = UDim2.fromOffset(60, 13); brand.Size = UDim2.new(1, -65, 0, 17); brand.FontFace = semiboldFont; brand.TextSize = fontPixels(14, "semibold")
+    local subbrand = label(sidebar, options.Subtitle or "Fling Things and People", UDim2.new(1, -67, 0, 14), theme.dim)
+    subbrand.Name = "Subtitle"
+    subbrand.Position = UDim2.fromOffset(60, 32); subbrand.Size = UDim2.new(1, -65, 0, 11); subbrand.FontFace = mediumFont; subbrand.TextSize = fontPixels(8, "medium")
     subbrand.TextColor3 = Color3.fromRGB(115, 115, 125); subbrand.TextTransparency = 1 - 0.785
     create("Frame", { Position = UDim2.fromOffset(10, 55), Size = UDim2.new(1, -20, 0, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, sidebar)
     local nav = create("ScrollingFrame", { Position = UDim2.fromOffset(10, 66), Size = UDim2.new(1, -20, 1, -131),
@@ -979,9 +1037,9 @@ function Library:CreateWindow(options)
         corner(avatarImage, 17); avatarText.Visible = false
     end
     local user = label(sidebar, options.User or (Players.LocalPlayer and Players.LocalPlayer.Name) or "User", UDim2.new(1, -75, 0, 19))
-    user.Position = UDim2.new(0, 60, 1, -40); user.Size = UDim2.new(1, -85, 0, 13); user.TextSize = 13; user.FontFace = mediumFont
+    user.Position = UDim2.new(0, 60, 1, -40); user.Size = UDim2.new(1, -85, 0, 13); user.TextSize = fontPixels(13, "medium"); user.FontFace = mediumFont
     local footer = label(sidebar, options.Footer or "Lifetime", UDim2.new(1, -75, 0, 15), theme.dim)
-    footer.Position = UDim2.new(0, 60, 1, -26); footer.Size = UDim2.new(1, -85, 0, 11); footer.TextSize = 11; footer.TextColor3 = Color3.fromRGB(92, 94, 102)
+    footer.Position = UDim2.new(0, 60, 1, -26); footer.Size = UDim2.new(1, -85, 0, 11); footer.TextSize = fontPixels(11); footer.TextColor3 = Color3.fromRGB(92, 94, 102)
     local userArrow = icon(sidebar, "chevron-right", UDim2.fromOffset(14, 14), theme.text)
     userArrow.Position = UDim2.new(1, -23, 1, -34)
 
@@ -993,17 +1051,17 @@ function Library:CreateWindow(options)
     local saveIcon = icon(profile, "save", UDim2.fromOffset(14, 14), theme.text); saveIcon.Position = UDim2.fromOffset(10, 9)
     create("Frame", { Position = UDim2.fromOffset(33, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = theme.border, BackgroundTransparency = 0.5, BorderSizePixel = 0 }, profile)
     local profileText = label(profile, options.Profile or "Default", UDim2.new(1, -68, 1, 0), theme.text)
-    profileText.Position = UDim2.fromOffset(43, 0); profileText.TextSize = 15
+    profileText.Position = UDim2.fromOffset(43, 0); profileText.TextSize = fontPixels(13)
     local profileArrow = icon(profile, "chevron-down", UDim2.fromOffset(13, 13), theme.muted); profileArrow.Position = UDim2.new(1, -20, 0.5, -6)
     local scope = create("Frame", { Position = UDim2.fromOffset(199, 14), Size = UDim2.fromOffset(78, 32), BackgroundColor3 = theme.background, BorderSizePixel = 0 }, header)
     corner(scope, 5); stroke(scope)
     scope.Visible = options.ShowScope ~= false
     local scopeText = label(scope, options.Scope or "Global", UDim2.new(1, -29, 1, 0), theme.muted)
-    scopeText.Position = UDim2.fromOffset(10, 0); scopeText.TextSize = 15
+    scopeText.Position = UDim2.fromOffset(10, 0); scopeText.TextSize = fontPixels(13)
     local scopeArrow = icon(scope, "chevron-down", UDim2.fromOffset(12, 12), theme.muted); scopeArrow.Position = UDim2.new(1, -19, 0.5, -6)
     local search = create("TextBox", { Position = UDim2.new(1, -139, 0, 15), Size = UDim2.fromOffset(104, 30),
         BackgroundColor3 = theme.background, BorderSizePixel = 0, TextColor3 = theme.text, PlaceholderColor3 = theme.muted,
-        PlaceholderText = "Search", Text = "", TextSize = 15, Font = Enum.Font.BuilderSans, ClearTextOnFocus = false,
+        PlaceholderText = "Search", Text = "", TextSize = fontPixels(13), Font = Enum.Font.BuilderSans, ClearTextOnFocus = false,
         TextXAlignment = Enum.TextXAlignment.Left }, header)
     search.Name = "SearchInput"
     corner(search, 5); padding(search, 0, 6, 0, 8)
@@ -1207,11 +1265,11 @@ function Library:CreateWindow(options)
     -- 245px SV square, 8px hue/opacity bars, and editable footer.
     -- Components live in the unscaled popup layer, so all offsets use unit.
     window._savedColors = {}
-    local function openColorPicker(anchor, getColor, setColor, getAlpha, setAlpha, presetColors)
+    local function openColorPicker(anchor, getColor, setColor, getAlpha, setAlpha, presetColors, playersStyle)
         if window._popup and window._popup.anchor == anchor then closePopup(); return end
         closePopup()
         local unit = scale.Scale
-        local popup = { anchor = anchor, width = 265 * unit, height = 345 * unit, placement = "right", gap = 7 * unit, connections = {} }
+        local popup = { anchor = anchor, width = 265 * unit, height = 345 * unit, placement = "right", gap = 7 * unit, referenceFit = true, noFlip = playersStyle, connections = {} }
         popup.frame = create("Frame", { Name = "ColorPickerPopup", Size = UDim2.fromOffset(popup.width, popup.height),
             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.18, BorderSizePixel = 0 }, popupLayer)
         corner(popup.frame, 15 * unit)
@@ -1236,8 +1294,11 @@ function Library:CreateWindow(options)
         local black = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(0, 0, 0), BorderSizePixel = 0 }, sv)
         gradient(black, { Rotation = 90, Transparency = NumberSequence.new(1, 0) })
         local svMarker = create("Frame", { Name = "SVMarker", AnchorPoint = Vector2.new(0.5, 0.5),
-            Size = offset(12, 12), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 2 }, popup.frame)
-        corner(svMarker, 6 * unit); local markerStroke = stroke(svMarker, Color3.fromRGB(255, 255, 255)); markerStroke.Thickness = 2 * unit
+            Size = offset(16, 16), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, ZIndex = 2 }, popup.frame)
+        corner(svMarker, 8 * unit)
+        local svMarkerColor = create("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+            Size = offset(12, 12), BorderSizePixel = 0, ZIndex = 3 }, svMarker)
+        corner(svMarkerColor, 6 * unit)
         local hue = tile("HueBar", 10, 267, 245, 8); corner(hue, 4 * unit)
         gradient(hue, { Color = ColorSequence.new({
             ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
@@ -1248,13 +1309,12 @@ function Library:CreateWindow(options)
             ColorSequenceKeypoint.new(5 / 6, Color3.fromRGB(255, 0, 255)),
             ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
         }) })
-        local function marker(parent, name)
-            local m = create("Frame", { Name = name, AnchorPoint = Vector2.new(0.5, 0.5),
-                Size = offset(12, 12), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, ZIndex = 2 }, parent)
-            corner(m, 6 * unit); local edge = stroke(m, Color3.fromRGB(35, 35, 40)); edge.Thickness = unit
-            return m
-        end
-        local hueMarker = marker(popup.frame, "HueMarker")
+        local hueMarker = create("Frame", { Name = "HueMarker", AnchorPoint = Vector2.new(0.5, 0.5),
+            Size = offset(12, 20), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, ZIndex = 2 }, popup.frame)
+        corner(hueMarker, 8 * unit)
+        local hueMarkerColor = create("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+            Size = offset(6, 14), BorderSizePixel = 0, ZIndex = 3 }, hueMarker)
+        corner(hueMarkerColor, 8 * unit)
         local opacity = tile("OpacityBar", 10, 287, 245, 8)
         opacity.BackgroundColor3 = Color3.fromRGB(110, 110, 110); opacity.ClipsDescendants = true; corner(opacity, 4 * unit)
         for i = 0, 61 do
@@ -1265,7 +1325,9 @@ function Library:CreateWindow(options)
         end
         local alphaColor = create("Frame", { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0 }, opacity)
         gradient(alphaColor, { Transparency = NumberSequence.new(1, 0) })
-        local opacityMarker = marker(popup.frame, "OpacityMarker")
+        local opacityMarker = create("Frame", { Name = "OpacityMarker", AnchorPoint = Vector2.new(0.5, 0.5),
+            Size = offset(14, 14), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, ZIndex = 2 }, popup.frame)
+        corner(opacityMarker, 7 * unit)
         create("Frame", { Position = offset(10, 302), Size = offset(245, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, popup.frame)
         local formatButton = button(popup.frame, "HEX", offset(49, 23), theme.control)
         formatButton.Name = "ColorFormat"; formatButton.Position = offset(10, 312); formatButton.TextSize = 14 * unit
@@ -1295,8 +1357,9 @@ function Library:CreateWindow(options)
             if ns > 0.00001 then h = nh end
             sat, val, color, alpha = ns, nv, nextColor, getAlpha()
             sv.BackgroundColor3 = Color3.fromHSV(h, 1, 1); alphaColor.BackgroundColor3 = color
-            svMarker.Position = offset(10 + 245 * sat, 10 + 245 * (1 - val))
-            hueMarker.Position = offset(10 + 245 * h, 271); opacityMarker.Position = offset(10 + 245 * alpha, 291)
+            svMarkerColor.BackgroundColor3 = color; hueMarkerColor.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
+            svMarker.Position = offset(10 + math.clamp(245 * sat, 2, 243), 10 + math.clamp(245 * (1 - val), 2, 243))
+            hueMarker.Position = offset(10 + 245 * h, 271); opacityMarker.Position = offset(10 + math.clamp(245 * alpha, 2, 243), 291)
             hex.Text = string.format("#%02X%02X%02X%02X", byte(color.R), byte(color.G), byte(color.B), byte(alpha))
             alphaField.Text = format == "HEX" and (tostring(math.floor(alpha * 100 + 0.5)) .. "%") or tostring(byte(alpha))
             local vals = format == "HSV" and { h, sat, val } or { color.R, color.G, color.B }
@@ -1604,7 +1667,7 @@ function Library:CreateWindow(options)
             window._hasNavCategory = true
             local category = label(nav, tostring(tabOptions.Category), UDim2.new(1, -10, 0, 10), theme.dim)
             category.LayoutOrder = window._navOrder
-            category.TextSize = 10; category.TextColor3 = Color3.fromRGB(92, 94, 102); padding(category, 0, 0, 0, 10)
+            category.TextSize = fontPixels(10); category.TextColor3 = Color3.fromRGB(92, 94, 102); padding(category, 0, 0, 0, 10)
         end
         local navSlot = create("Frame", { Name = "TabSlot", Size = UDim2.new(1, 0, 0, (parentTab and not parentTab._expanded) and 0 or reference.navRow), BackgroundTransparency = 1,
             ClipsDescendants = true, Visible = parentTab == nil or parentTab._expanded }, nav)
@@ -1626,7 +1689,7 @@ function Library:CreateWindow(options)
         navIcon.Name = "NavigationIcon"
         navIcon.Position = UDim2.fromOffset(10, 8); navIcon.ImageTransparency = 0.4
         local navText = label(navButton, tab.Name, UDim2.new(1, -43, 1, 0), theme.text)
-        navText.Position = UDim2.fromOffset(35, 0); navText.TextSize = 13; navText.FontFace = mediumFont; navText.TextTransparency = 0.4
+        navText.Position = UDim2.fromOffset(35, 0); navText.TextSize = fontPixels(13, "medium"); navText.FontFace = mediumFont; navText.TextTransparency = 0.4
         if parentTab and not parentTab._expanded then navText.TextTransparency = 1; navIcon.ImageTransparency = 1 end
         local page = create("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false,
             BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = theme.dim, CanvasSize = UDim2.new() }, pages)
@@ -1765,7 +1828,7 @@ function Library:CreateWindow(options)
             local column = columns[(side == "Left" or side == "left" or side == 1) and 1 or 3]
             local holder = create("Frame", { Name = "CharacterPreview", Size = UDim2.new(1, -2, 0, previewOptions.Height or 474), BackgroundTransparency = 1 }, column)
             local heading = label(holder, previewOptions.Title or "Enemies", UDim2.fromOffset(83, 24), accent)
-            heading.Position = UDim2.new(0.5, -75, 0, 0); heading.TextSize = 15; heading.FontFace = mediumFont
+            heading.Position = UDim2.new(0.5, -75, 0, 0); heading.TextSize = fontPixels(13, "medium"); heading.FontFace = mediumFont
             padding(heading, 0, 3, 0, 22)
             heading.BackgroundTransparency = 0.5; heading.BackgroundColor3 = Color3.fromRGB(35, 37, 39); corner(heading, 5)
             local headingIcon = icon(holder, "user", UDim2.fromOffset(13, 13), accent)
@@ -1788,7 +1851,7 @@ function Library:CreateWindow(options)
             local placeholder = label(holder, "Waiting for character...", UDim2.new(1, -40, 0, 30), theme.muted)
             placeholder.Position = UDim2.new(0, 15, 0.5, -15); placeholder.TextXAlignment = Enum.TextXAlignment.Center
             placeholder.TextSize = 11
-            local name = label(holder, previewOptions.Name or "Player", UDim2.new(1, -90, 0, 16), theme.text)
+            local name = label(holder, previewOptions.Name or (Players.LocalPlayer and Players.LocalPlayer.Name) or "Player", UDim2.new(1, -90, 0, 16), theme.text)
             name.Position = UDim2.new(0, 50, 0, previewOptions.ESPBox and 46 or 40); name.TextXAlignment = Enum.TextXAlignment.Center; name.TextSize = 10
             local status = label(holder, previewOptions.Status or "100 HP", UDim2.new(1, -90, 0, 14), accent)
             status.Position = UDim2.new(0, 50, 0, 27); status.TextXAlignment = Enum.TextXAlignment.Center; status.TextSize = 9
@@ -1833,9 +1896,11 @@ function Library:CreateWindow(options)
             table.insert(preview._connections, bind(window, scene:GetPropertyChangedSignal("AbsoluteSize"), function() preview:_fitModel() end))
             function preview:SetModel(source)
                 if self._destroyed then return false end
-                if self._model then self._model:Destroy(); self._model = nil end
-                placeholder.Visible = true
-                if not source or not source:IsA("Model") then return false end
+                if not source or not source:IsA("Model") then
+                    if self._model then self._model:Destroy(); self._model = nil end
+                    placeholder.Visible = true
+                    return false
+                end
                 local wasArchivable = source.Archivable
                 local ok, clone = pcall(function() source.Archivable = true; return source:Clone() end)
                 pcall(function() source.Archivable = wasArchivable end)
@@ -1877,6 +1942,7 @@ function Library:CreateWindow(options)
                     clone.Parent = world
                 end)
                 if not success then clone:Destroy(); return false end
+                if self._model then self._model:Destroy() end
                 self._model = clone; self:_fitModel(); placeholder.Visible = false
                 return true
             end
@@ -1895,7 +1961,11 @@ function Library:CreateWindow(options)
             preview:SetModel(previewOptions.Model or (player and player.Character))
             if not previewOptions.Model and player then
                 local function refresh(character)
-                    task.defer(function() if not window._destroyed and not preview._destroyed then preview:SetModel(character) end end)
+                    task.defer(function()
+                        if not window._destroyed and not preview._destroyed and player.Character == character then
+                            preview:SetModel(character)
+                        end
+                    end)
                 end
                 if player.CharacterAdded then table.insert(preview._connections, bind(window, player.CharacterAdded, refresh)) end
                 if player.CharacterAppearanceLoaded then table.insert(preview._connections, bind(window, player.CharacterAppearanceLoaded, refresh)) end
@@ -1912,7 +1982,7 @@ function Library:CreateWindow(options)
             section._wrapper = wrapper
             list(wrapper, 0)
             local sectionTitle = label(wrapper, string.upper(sectionOptions.Name or "Section"), UDim2.new(1, 0, 0, reference.headingHeight + 5), theme.dim)
-            sectionTitle.TextSize = 10; sectionTitle.TextColor3 = Color3.fromRGB(92, 94, 102); padding(sectionTitle, 0, 0, 5, reference.padding)
+            sectionTitle.TextSize = fontPixels(10); sectionTitle.TextColor3 = Color3.fromRGB(92, 94, 102); padding(sectionTitle, 0, 0, 5, reference.padding)
             local panel = create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
                 BackgroundColor3 = Color3.fromRGB(21, 21, 29), BackgroundTransparency = 0.294, BorderSizePixel = 0 }, wrapper)
             corner(panel, 15); local panelStroke = stroke(panel, Color3.fromRGB(60, 60, 60)); panelStroke.Transparency = 0.765
@@ -1986,7 +2056,8 @@ function Library:CreateWindow(options)
                 bind(window, swatch.MouseButton1Click, function()
                     if item._enabled == false then return end
                     openColorPicker(swatch, function() return item:GetColor() end, function(v) item:SetColor(v) end,
-                        function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors)
+                        function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors,
+                        tab.Name == "Players" and tab._parent and tab._parent.Name == "Visuals")
                 end)
             end
             local function control(flag, initial, render, fn)
@@ -2091,7 +2162,7 @@ function Library:CreateWindow(options)
                 local total = math.min(reference.innerWidth * 0.68, math.floor(reference.innerWidth / 2.2) + 12)
                 label(container, opts.Name or "Slider", UDim2.new(1, -(total + 6), 1, 0))
                 local valueText = create("TextBox", { Name = "SliderValue", Size = UDim2.fromOffset(24, reference.rowHeight),
-                    BackgroundColor3 = theme.control, BorderSizePixel = 0, Text = "", TextColor3 = theme.muted, TextSize = 15,
+                    BackgroundColor3 = theme.control, BorderSizePixel = 0, Text = "", TextColor3 = theme.muted, TextSize = fontPixels(13),
                     Font = Enum.Font.BuilderSans, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false }, container)
                 corner(valueText, 6)
                 padding(valueText, 0, 6, 0, 6)
@@ -2102,7 +2173,9 @@ function Library:CreateWindow(options)
                 corner(bar, 2)
                 local fill = create("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = accent, BorderSizePixel = 0 }, bar); corner(fill, 2)
                 local knob = create("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromOffset(12, 12), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0 }, bar); corner(knob, 6)
-                local currentRatio, sliderWidth = 0, 1
+                local sliderWidth, initializing = 1, true
+                local motion = create("NumberValue", { Name = "SliderMotion", Value = 0 }, hit)
+                local activeTween, targetRatio
                 local function layoutSlider()
                     local bounds = valueText.TextBounds
                     local textWidth = bounds and bounds.X > 0 and bounds.X / math.max(scale.Scale, 0.01) or #valueText.Text * 7
@@ -2113,14 +2186,23 @@ function Library:CreateWindow(options)
                     hit.Size = UDim2.fromOffset(sliderWidth, reference.rowHeight)
                     hit.Position = UDim2.new(1, -total, 0.5, -reference.rowHeight / 2)
                     local inset = math.min(6, math.max(0, (sliderWidth - 4) / 2))
-                    local center = inset + (sliderWidth - 2 * inset) * currentRatio
+                    local center = inset + (sliderWidth - 2 * inset) * motion.Value
                     knob.Position = UDim2.new(0, center, 0.5, 0)
                     fill.Size = UDim2.new(0, math.max(0, center - 6), 1, 0)
                 end
                 bind(window, valueText:GetPropertyChangedSignal("TextBounds"), layoutSlider)
+                bind(window, motion:GetPropertyChangedSignal("Value"), layoutSlider)
                 local item = control(opts.Flag, min, function(value)
-                    currentRatio = (value - min) / (max - min)
+                    local nextRatio = (value - min) / (max - min)
                     valueText.Text = tostring(value) .. (opts.Suffix or "")
+                    if initializing then
+                        motion.Value = nextRatio
+                    elseif targetRatio ~= nextRatio then
+                        if activeTween then activeTween:Cancel() end
+                        activeTween = TweenService:Create(motion, TweenInfo.new(0.12, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Value = nextRatio })
+                        activeTween:Play()
+                    end
+                    targetRatio = nextRatio
                     layoutSlider()
                 end, opts.Callback)
                 item._configValidate = function(v)
@@ -2133,6 +2215,8 @@ function Library:CreateWindow(options)
                     originalSet(self, math.floor(value * 1000000 + 0.5) / 1000000, silent)
                 end
                 item:Set(opts.Default or min, true)
+                initializing = false
+                item._sliderMotion = motion
                 item._onDisable = function() pcall(function() valueText:ReleaseFocus() end) end
                 bind(window, valueText.FocusLost, function()
                     if item._enabled == false then valueText.Text = tostring(item:Get()) .. (opts.Suffix or ""); layoutSlider(); return end
@@ -2151,7 +2235,10 @@ function Library:CreateWindow(options)
                     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then sliding = input; update(input) end
                 end)
                 bind(window, UserInputService.InputChanged, function(input) if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input == sliding) then update(input) end end)
-                bind(window, UserInputService.InputEnded, function(input) if input == sliding then sliding = false end end)
+                bind(window, UserInputService.InputEnded, function(input)
+                    if input == sliding or (sliding and sliding.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseButton1) then sliding = false end
+                end)
+                bind(window, UserInputService.WindowFocusReleased, function() sliding = false end)
                 return installState(item, container, opts)
             end
             function section:Dropdown(opts)
@@ -2167,7 +2254,7 @@ function Library:CreateWindow(options)
                 local selectStroke = stroke(selectButton, Color3.fromRGB(60, 60, 60)); selectStroke.Transparency = 0.80; selectStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
                 selectButton.Position = UDim2.new(1, -reference.selectWidth, 0.5, -reference.rowHeight / 2)
                 local selectedLabel = label(selectButton, "", UDim2.new(1, -26, 1, 0), theme.muted)
-                selectedLabel.Position = UDim2.fromOffset(6, 0); selectedLabel.TextSize = 13; selectedLabel.TextColor3 = Color3.fromRGB(189, 189, 194)
+                selectedLabel.Position = UDim2.fromOffset(6, 0); selectedLabel.TextSize = fontPixels(13); selectedLabel.TextColor3 = Color3.fromRGB(189, 189, 194)
                 local arrow = icon(selectButton, "chevron-down", UDim2.fromOffset(11, 11), Color3.fromRGB(189, 189, 194))
                 arrow.Position = UDim2.new(1, -17, 0.5, -5.5)
                 local function copy(t)
@@ -2241,14 +2328,18 @@ function Library:CreateWindow(options)
                     closePopup()
                     if #items == 0 then return end
                     local uiScale = scale.Scale
-                    local width = math.max(selectButton.AbsoluteSize.X, 140 * uiScale)
+                    local playersStyle = opts.PopupStyle == "Players" or (opts.PopupStyle == nil and tab.Name == "Players" and tab._parent and tab._parent.Name == "Visuals")
+                    local markWidth = 23
+                    local width = playersStyle and selectButton.AbsoluteSize.X or 140 * uiScale
                     for _, value in ipairs(items) do
-                        width = math.max(width, (#tostring(value) * 8 + 60) * uiScale)
+                        local extra = 38 + ((not playersStyle or multi) and markWidth or 0)
+                        width = math.max(width, (referenceTextWidth(value) + extra) * uiScale)
                     end
-                    width = math.min(width, math.max(140 * uiScale, popupLayer.AbsoluteSize.X - 12 * uiScale))
+                    width = math.min(width, math.max(1, popupLayer.AbsoluteSize.X - 12 * uiScale))
                     local rowHeight = (reference.fontHeight + 14) * uiScale
                     local fullHeight = #items * rowHeight + 14 * uiScale
-                    local height = math.min(fullHeight, math.max(rowHeight + 14 * uiScale, popupLayer.AbsoluteSize.Y - 12 * uiScale))
+                    local maxHeight = playersStyle and math.min(300 * uiScale, popupLayer.AbsoluteSize.Y - 12 * uiScale) or (popupLayer.AbsoluteSize.Y - 12 * uiScale)
+                    local height = math.min(fullHeight, math.max(rowHeight + 14 * uiScale, maxHeight))
                     local frame = create("Frame", { Name = "DropdownPopup", Size = UDim2.fromOffset(width, height),
                         BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.18,
                         BorderSizePixel = 0, ClipsDescendants = true }, popupLayer)
@@ -2257,19 +2348,25 @@ function Library:CreateWindow(options)
                         BorderSizePixel = 0, ScrollBarThickness = 2, ScrollBarImageColor3 = theme.muted,
                         CanvasSize = UDim2.fromOffset(0, fullHeight) }, frame)
                     padding(scroll, 7 * uiScale, 7 * uiScale, 7 * uiScale, 7 * uiScale); list(scroll, 0)
-                    local popup = { frame = frame, anchor = selectButton, width = width, height = height, placement = "center", connections = {} }
+                    local popup = { frame = frame, anchor = selectButton, width = width, height = height,
+                        positionAnchor = playersStyle and multi and container or nil,
+                        placement = playersStyle and multi and "right-quarter" or "center", gap = 7 * uiScale,
+                        referenceFit = true, connections = {} }
                     window._popup = popup
                     local function track(signal, fn) table.insert(popup.connections, signal:Connect(fn)) end
                     track(selectButton:GetPropertyChangedSignal("AbsolutePosition"), function() updatePopupPosition(popup) end)
                     track(selectButton:GetPropertyChangedSignal("AbsoluteSize"), closePopup)
+                    if popup.positionAnchor then track(container:GetPropertyChangedSignal("AbsolutePosition"), function() updatePopupPosition(popup) end) end
                     local choices = {}
                     for _, value in ipairs(items) do
                         local option = button(scroll, "", UDim2.new(1, 0, 0, rowHeight), theme.control)
                         option.Name = "DropdownOption"; option.BackgroundTransparency = 1
-                        local mark = label(option, "✓", UDim2.fromOffset(20 * uiScale, rowHeight), theme.text)
-                        mark.Position = UDim2.fromOffset(10 * uiScale, 0); mark.TextSize = 15 * uiScale
-                        local caption = label(option, tostring(value), UDim2.new(1, -44 * uiScale, 1, 0), theme.muted)
-                        caption.Position = UDim2.fromOffset(32 * uiScale, 0); caption.TextSize = 15 * uiScale
+                        corner(option, 15 * uiScale / 1.6)
+                        local mark = icon(option, "check", UDim2.fromOffset(13 * uiScale, 13 * uiScale), theme.text)
+                        mark.Position = UDim2.new(0, 12 * uiScale, 0.5, -6.5 * uiScale)
+                        local captionX = playersStyle and (multi and 34 or 12) or (12 + markWidth)
+                        local caption = label(option, tostring(value), UDim2.new(1, -(captionX + 12) * uiScale, 1, 0), theme.muted)
+                        caption.Position = UDim2.fromOffset(captionX * uiScale, 0); caption.TextSize = fontPixels(13) * uiScale
                         table.insert(choices, { value = value, mark = mark, caption = caption })
                         track(option.MouseEnter, function() TweenService:Create(option, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 0.82 }):Play() end)
                         track(option.MouseLeave, function() TweenService:Create(option, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play() end)
@@ -2287,7 +2384,7 @@ function Library:CreateWindow(options)
                         local value = item:Get()
                         for _, choice in ipairs(choices) do
                             local selected = multi and table.find(value, choice.value) ~= nil or (not multi and value == choice.value)
-                            choice.mark.Visible = selected
+                            choice.mark.Visible = selected and (not playersStyle or multi)
                             choice.caption.TextColor3 = selected and theme.text or theme.muted
                         end
                     end
@@ -2341,7 +2438,8 @@ function Library:CreateWindow(options)
                 bind(window, swatch.MouseButton1Click, function()
                     if item._enabled == false then return end
                     openColorPicker(swatch, function() return item:Get() end, function(v) item:Set(v) end,
-                        function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors)
+                        function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors,
+                        tab.Name == "Players" and tab._parent and tab._parent.Name == "Visuals")
                 end)
                 return installState(item, container, opts)
             end

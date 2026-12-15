@@ -23,7 +23,7 @@ icons = {
     'globe': 0xF7A2, 'puzzle': 0xE443, 'chevron-right': 0xF105,
     'chevron-down': 0xF107, 'x': 0xF00D, 'search': 0xF002,
     'save': 0xF0C7, 'settings': 0xE489, 'preview-teammate': 0xF503,
-    'preview-universal': 0xE0A0,
+    'preview-universal': 0xE0A0, 'check': 0xF00C,
 }
 with tempfile.TemporaryDirectory() as temp:
     faces = []

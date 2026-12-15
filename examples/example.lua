@@ -6,7 +6,7 @@ local Library = loadstring(game:HttpGet(BASE .. "/src/neverlose.lua"))()
 
 local Window = Library:CreateWindow({
     Title = "Neverlose",
-    Subtitle = "Counter-Strike 2",
+    Subtitle = "Fling Things and People",
     Profile = "Unnamed",
     ShowClose = false,
     Scope = "Global",
@@ -96,7 +96,7 @@ EnemyModel:Toggle({ Name = "Kill Effect", Flag = "kill_effect", Default = false,
 EnemyModel:Toggle({ Name = "Glow", Flag = "glow", Default = true, Color = Color3.fromRGB(204, 191, 236), ColorFlag = "glow_color", Callback = changed("Glow") })
 
 -- The viewport is a private copy of the local Roblox avatar, not a CS2 model.
-PlayersPage:CreatePreview({ Title = "Enemies", Name = "Neverlose", ESPBox = true, Side = "Right" })
+PlayersPage:CreatePreview({ Title = "Enemies", ESPBox = true, Side = "Right" })
 
 local World = Visuals:CreateSubTab({ Name = "World", Icon = "globe" })
 local View = World:CreateSection({ Name = "View", Side = "Left" })
