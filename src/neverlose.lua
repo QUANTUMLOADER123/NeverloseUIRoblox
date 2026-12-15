@@ -5,19 +5,19 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "4.1.4", Flags = {} }
+local Library = { Version = "4.1.5", Flags = {} }
 -- Port of the unit-scale geometry in menu_core.h and players_ui.h. Roblox
 -- UIScale scales this coordinate system as a whole. Font metrics are from
 -- the supplied NotoSans-Regular.ttf at 13px/10px (FreeType: 18px/14px).
 local reference = {
     width = 800, height = 613, sidebar = 170, header = 55,
     fontHeight = 18, headingHeight = 14, padding = 14,
-    groupTop = 15, groupGap = 15, rowGap = 15, navRow = 32,
+    groupTop = 15, groupGap = 15, columnGap = 16, rowGap = 15, navRow = 32,
 }
 reference.rowHeight = reference.fontHeight + 6
-reference.groupWidth = math.min(300, ((reference.width - reference.sidebar - 30) - 7) / 2)
+reference.groupWidth = math.min(300, ((reference.width - reference.sidebar - 30) - reference.columnGap) / 2)
 reference.innerWidth = reference.groupWidth - 2 * reference.padding
-reference.selectWidth = math.min(math.floor(reference.innerWidth / 2.2) + 12, reference.innerWidth * 0.5)
+reference.selectWidth = math.min(math.floor(reference.innerWidth / 2.2 + 1e-6) + 12, reference.innerWidth * 0.5)
 -- NativePreviewLayout and PreviewBoundingBox in players_ui.h, at scale 1.
 local bodyX, bodyY = reference.sidebar + 1, reference.header + 1
 local bodyW, bodyH = reference.width - reference.sidebar - 2, reference.height - bodyY - 1
@@ -834,13 +834,15 @@ function Library:CreateWindow(options)
     local shadow = create("Frame", { Name = "WindowShadow", AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(reference.width, reference.height),
         BackgroundTransparency = 1, BorderSizePixel = 0 }, gui)
-    for i = 1, 9 do
+    for i = 1, 5 do
         local ring = create("Frame", { Name = "ShadowRing", Position = UDim2.fromOffset(-i, -i),
             Size = UDim2.new(1, 2 * i, 1, 2 * i), BackgroundTransparency = 1, BorderSizePixel = 0 }, shadow)
         corner(ring, 16 + i)
         local edge = stroke(ring, Color3.fromRGB(0, 0, 0))
-        local t = math.clamp((i + 0.5 + 9) / 18, 0, 1)
-        edge.Transparency = 1 - 0.8 * (1 - t * t * (3 - 2 * t))
+        -- Keep the shadow narrow and subtle; the wider, darker bands looked
+        -- like an unfocused halo outside the menu against bright backgrounds.
+        local t = i / 6
+        edge.Transparency = 1 - 0.16 * (1 - t * t * (3 - 2 * t))
     end
     local shadowScale = create("UIScale", { Scale = 1 }, shadow)
     local root = create("Frame", { Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5),
@@ -886,10 +888,10 @@ function Library:CreateWindow(options)
             blur = create("DepthOfFieldEffect", { Name = "NeverloseAcrylic", FarIntensity = 0,
                 InFocusRadius = 0.1, NearIntensity = intensity, Enabled = true }, Lighting)
             -- The source clips blur to a 16px rounded rectangle. A central
-            -- Glass slab plus four bands per edge approximates that mask without
+            -- Glass slab plus eight bands per edge approximates that mask without
             -- applying a full-screen BlurEffect; Roblox does not expose the
             -- source's framebuffer Gaussian blur to a ScreenGui.
-            for i = 1, 9 do
+            for i = 1, 17 do
                 local part = create("Part", { Name = i == 1 and "NeverloseAcrylicGlass" or "NeverloseAcrylicEdge",
                     Color = Color3.fromRGB(0, 0, 0), Material = Enum.Material.Glass,
                     Size = Vector3.new(1, 1, 0.2), Anchored = true, CanCollide = false,
@@ -944,12 +946,12 @@ function Library:CreateWindow(options)
                 piece.part.Transparency = 1 - 0.02 * intensity
             end
             place(1, 0, radius, width, height - 2 * radius)
-            local band = radius / 4
-            for i = 0, 3 do
+            local band = radius / 8
+            for i = 0, 7 do
                 local y = band * i
                 local cut = radius - math.sqrt(math.max(0, radius * radius - (radius - y) * (radius - y)))
                 place(2 + i, cut, y, width - 2 * cut, band)
-                place(6 + i, cut, height - y - band, width - 2 * cut, band)
+                place(10 + i, cut, height - y - band, width - 2 * cut, band)
             end
         end
         bind(window, RunService.RenderStepped, function()
@@ -1067,11 +1069,11 @@ function Library:CreateWindow(options)
     local profile = create("Frame", { Position = UDim2.fromOffset(16, 14), Size = UDim2.fromOffset(125, 32), BackgroundColor3 = theme.background, BorderSizePixel = 0 }, header)
     corner(profile, 5); profile.BackgroundTransparency = 0.42
     local profileStroke = stroke(profile); profileStroke.Transparency = 0.72
-    local saveIcon = icon(profile, "save", UDim2.fromOffset(14, 14), theme.text); saveIcon.Position = UDim2.fromOffset(10, 10)
+    local saveIcon = icon(profile, "save", UDim2.fromOffset(14, 14), theme.text); saveIcon.Name = "ProfileSaveIcon"; saveIcon.Position = UDim2.new(0, 10, 0.5, -7)
     create("Frame", { Position = UDim2.fromOffset(33, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = theme.border, BackgroundTransparency = 0.5, BorderSizePixel = 0 }, profile)
     local profileText = label(profile, options.Profile or "Default", UDim2.new(1, -68, 1, 0), theme.text)
     profileText.Position = UDim2.fromOffset(43, 0); profileText.TextSize = fontPixels(13)
-    local profileArrow = icon(profile, "chevron-down", UDim2.fromOffset(13, 13), theme.muted); profileArrow.Position = UDim2.new(1, -20, 0.5, -5.5)
+    local profileArrow = icon(profile, "chevron-down", UDim2.fromOffset(13, 13), theme.muted); profileArrow.Name = "ProfileArrow"; profileArrow.Position = UDim2.new(1, -20, 0.5, -6.5)
     local scope = create("Frame", { Position = UDim2.fromOffset(199, 14), Size = UDim2.fromOffset(78, 32), BackgroundColor3 = theme.background, BorderSizePixel = 0 }, header)
     corner(scope, 5); stroke(scope)
     scope.Visible = options.ShowScope ~= false
@@ -1087,7 +1089,7 @@ function Library:CreateWindow(options)
     local searchButton = button(header, "", UDim2.fromOffset(24, 26), theme.background)
     searchButton.Name = "SearchButton"; searchButton.BackgroundTransparency = 1
     local searchIcon = icon(searchButton, "search", UDim2.fromOffset(15, 15), theme.muted)
-    searchIcon.Position = UDim2.fromOffset(4, 6)
+    searchIcon.Position = UDim2.new(0, 4, 0.5, -7.5)
     local searchOpen = options.SearchCollapsed ~= true
     local function setSearchOpen(open)
         searchOpen = open; search.Visible = open
@@ -1730,7 +1732,7 @@ function Library:CreateWindow(options)
         end
         local navIcon = icon(navButton, requestedIcon, UDim2.fromOffset(15, 15), theme.text)
         navIcon.Name = "NavigationIcon"
-        navIcon.Position = UDim2.new(0, 10, 0.5, -6.5); navIcon.ImageTransparency = 0.4
+        navIcon.Position = UDim2.new(0, 10, 0.5, -7.5); navIcon.ImageTransparency = 0.4
         local navText = label(navButton, tab.Name, UDim2.new(1, -43, 1, 0), theme.text)
         navText.Position = UDim2.fromOffset(35, 0); navText.TextSize = fontPixels(13, "semibold"); navText.FontFace = semiboldFont; navText.TextTransparency = 0.4
         if parentTab and not parentTab._expanded then navText.TextTransparency = 1; navIcon.ImageTransparency = 1 end
@@ -1739,9 +1741,9 @@ function Library:CreateWindow(options)
         bind(window, page:GetPropertyChangedSignal("CanvasPosition"), closePopup)
         local columns, layouts = {}, {}
         for i = 1, 3 do
-            -- Rage's second group column starts at left + cardWidth + 7;
-            -- the separate Players native-preview column has its own formula.
-            local x = i == 1 and 15 or (i == 2 and (15 + reference.groupWidth + 7) or (reference.preview.x - reference.sidebar))
+            -- Keep equal side margins while leaving more room between cards.
+            -- The Players preview uses its own layout and is not shifted.
+            local x = i == 1 and 15 or (i == 2 and (15 + reference.groupWidth + reference.columnGap) or (reference.preview.x - reference.sidebar))
             local y = i == 3 and (reference.preview.toolbarY - reference.header) or reference.groupTop
             local width = i == 3 and (reference.preview.childWidth + 2) or reference.groupWidth
             local column = create("Frame", { Position = UDim2.fromOffset(x, y),
@@ -1875,15 +1877,15 @@ function Library:CreateWindow(options)
             padding(heading, 0, 3, 0, 22)
             heading.BackgroundTransparency = 0.5; heading.BackgroundColor3 = Color3.fromRGB(35, 37, 39); corner(heading, 5)
             local headingIcon = icon(holder, "user", UDim2.fromOffset(13, 13), accent)
-            headingIcon.Position = UDim2.new(0.5, -70, 0, 6.5)
+            headingIcon.Position = UDim2.new(0.5, -70, 0, 5.5)
             -- Reference toolbar decorations; these are not game features.
             local teammateIcon = icon(holder, "preview-teammate", UDim2.fromOffset(14, 14), theme.text)
-            teammateIcon.Position = UDim2.new(0.5, 16, 0, 6)
+            teammateIcon.Position = UDim2.new(0.5, 16, 0, 5)
             create("Frame", { Position = UDim2.new(0.5, 39, 0, 5), Size = UDim2.fromOffset(1, 14), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, holder)
             local configureIcon = icon(holder, "settings", UDim2.fromOffset(14, 14), theme.text)
-            configureIcon.Position = UDim2.new(0.5, 48, 0, 6)
+            configureIcon.Position = UDim2.new(0.5, 48, 0, 5)
             local expandIcon = icon(holder, "preview-universal", UDim2.fromOffset(14, 14), theme.text)
-            expandIcon.Position = UDim2.new(0.5, 72, 0, 6)
+            expandIcon.Position = UDim2.new(0.5, 72, 0, 5)
             local scene = create("ViewportFrame", { Name = "Viewport", Position = UDim2.new(0, 50, 0, 90),
                 Size = UDim2.new(1, -95, 1, -130), BackgroundTransparency = 1, BorderSizePixel = 0,
                 Ambient = Color3.fromRGB(185, 185, 195), LightColor = Color3.fromRGB(255, 255, 255),
@@ -2201,7 +2203,7 @@ function Library:CreateWindow(options)
                 assert(max > min, "Slider Max must be greater than Min")
                 local step = tonumber(opts.Step) or 1; assert(step > 0, "Slider Step must be positive")
                 local container = register(row(), opts.Name or "Slider", opts.Flag, opts.Description)
-                local total = math.min(reference.innerWidth * 0.68, math.floor(reference.innerWidth / 2.2) + 12)
+                local total = math.min(reference.innerWidth * 0.68, math.floor(reference.innerWidth / 2.2 + 1e-6) + 12)
                 label(container, opts.Name or "Slider", UDim2.new(1, -(total + 6), 1, 0))
                 local valueText = create("TextBox", { Name = "SliderValue", Size = UDim2.fromOffset(24, reference.rowHeight),
                     BackgroundColor3 = theme.control, BorderSizePixel = 0, Text = "", TextColor3 = theme.muted, TextSize = fontPixels(13),
@@ -2298,7 +2300,7 @@ function Library:CreateWindow(options)
                 local selectedLabel = label(selectButton, "", UDim2.new(1, -26, 1, 0), theme.muted)
                 selectedLabel.Position = UDim2.fromOffset(6, 0); selectedLabel.TextSize = fontPixels(13); selectedLabel.TextColor3 = Color3.fromRGB(189, 189, 194)
                 local arrow = icon(selectButton, "chevron-down", UDim2.fromOffset(11, 11), Color3.fromRGB(189, 189, 194))
-                arrow.Position = UDim2.new(1, -17, 0.5, -4.5)
+                arrow.Name = "DropdownArrow"; arrow.Position = UDim2.new(1, -17, 0.5, -5.5)
                 local function copy(t)
                     local result = {}; for _, v in ipairs(t) do table.insert(result, v) end; return result
                 end

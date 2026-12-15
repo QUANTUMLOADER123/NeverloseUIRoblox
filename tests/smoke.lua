@@ -172,7 +172,7 @@ local Library = assert(loadfile("src/neverlose.lua"))()
 local metrics = Library._reference
 assert(metrics.width == 800 and metrics.height == 613 and metrics.sidebar == 170 and metrics.header == 55)
 assert(metrics.fontHeight == 18 and metrics.headingHeight == 14 and metrics.rowHeight == 24)
-assert(metrics.groupWidth == 296.5 and metrics.innerWidth == 268.5 and metrics.selectWidth == 134)
+assert(metrics.groupWidth == 292 and metrics.innerWidth == 264 and metrics.selectWidth == 132 and metrics.columnGap == 16)
 assert(metrics.cardHeight(3) == 116 and metrics.cardHeight(7) == 272)
 assert(metrics.header + metrics.groupTop + metrics.headingHeight + 5 == 89)
 assert(metrics.header + metrics.groupTop + metrics.headingHeight + 5 + metrics.cardHeight(3) + metrics.groupGap == 220)
@@ -190,12 +190,12 @@ assert(window._blurGlass.Parent == camera and window._blurGlass.Transparency == 
 local mesh = window._blurGlass:FindFirstChildOfClass("SpecialMesh")
 assert(mesh and math.abs(mesh.Scale.X - 800) < 0.0001)
 assert(math.abs(mesh.Scale.Y - 568) < 0.0001)
-assert(#window._blurPieces == 9)
+assert(#window._blurPieces == 17)
 local upperEdge = window._blurPieces[2]
 assert(upperEdge.part.Parent == camera and math.abs(upperEdge.mesh.Scale.X - 768) < 0.0001)
-assert(math.abs(upperEdge.mesh.Scale.Y - 4) < 0.0001 and math.abs(upperEdge.part.CFrame.Position.Y - 2) < 0.0001)
-local lowerEdge = window._blurPieces[6]
-assert(math.abs(lowerEdge.part.CFrame.Position.Y - 598) < 0.0001)
+assert(math.abs(upperEdge.mesh.Scale.Y - 2) < 0.0001 and math.abs(upperEdge.part.CFrame.Position.Y - 1) < 0.0001)
+local lowerEdge = window._blurPieces[10]
+assert(math.abs(lowerEdge.part.CFrame.Position.Y - 599) < 0.0001)
 window.Root.AbsolutePosition = { X = 200, Y = 100 }
 runService.RenderStepped:Fire()
 assert(window._blurGlass.CFrame.Position.X > 200)
@@ -227,7 +227,9 @@ for _, child in ipairs(shadow:GetChildren()) do
         assert(child.BackgroundTransparency == 1 and child:FindFirstChildOfClass("UIStroke"))
     end
 end
-assert(shadowRings == 9)
+assert(shadowRings == 5)
+local firstRing = shadow:FindFirstChild("ShadowRing")
+assert(firstRing:FindFirstChildOfClass("UIStroke").Transparency > 0.85)
 local originalPosition = window.Root.Position
 window.Root.Position = UDim2.new(0.5, 25, 0.5, 17)
 assert(shadow.Position == window.Root.Position)
@@ -243,6 +245,15 @@ end
 local contentSurface = window.Root:FindFirstChild("ContentSurface")
 assert(contentSurface and math.abs(contentSurface.BackgroundTransparency - (1 - 0.63 * 0.7)) < 0.0001)
 assert(window.Root.BackgroundColor3.R == 5/255 and window.Root.BackgroundTransparency == 0.14)
+do
+    local saveIcon, profileArrow
+    for _, object in ipairs(instances) do
+        if object.Name == "ProfileSaveIcon" then saveIcon = object end
+        if object.Name == "ProfileArrow" then profileArrow = object end
+    end
+    assert(saveIcon and saveIcon.Position.Y.Scale == 0.5 and saveIcon.Position.Y.Offset == -7)
+    assert(profileArrow and profileArrow.Position.Y.Scale == 0.5 and profileArrow.Position.Y.Offset == -6.5)
+end
 local tab = window:CreateTab({ Name = "Main", Category = "GENERAL" })
 assert(tab._navIcon:IsA("ImageLabel") and tab._navIcon.Image:find("rbxassetid://", 1, true))
 assert(tab._navText.FontFace.Family == "rbxassetid://12187370747" and tab._navText.FontFace.Weight == Enum.FontWeight.SemiBold)
@@ -256,7 +267,7 @@ local referenceLogoFrame = logoFrame and logoFrame:FindFirstChild("ReferenceLogo
 assert(referenceLogoFrame and referenceLogoFrame.Size.X.Offset == 23 and referenceLogoFrame:FindFirstChild("ReferenceLogoPixel"))
 local parent = window:CreateTab({ Name = "Visuals" })
 assert(parent._navText.TextSize == 15 and parent._navIcon.Image == "")
-assert(parent._navIcon.Position.Y.Scale == 0.5 and parent._navIcon.Position.Y.Offset == -6.5)
+assert(parent._navIcon.Position.Y.Scale == 0.5 and parent._navIcon.Position.Y.Offset == -7.5)
 for _, pixel in ipairs(parent._navIcon:GetChildren()) do
     if pixel.Name == "ReferenceGlyphPixel" then
         assert(pixel.Position.X.Scale == 0 and pixel.Position.Y.Scale == 0)
@@ -369,7 +380,14 @@ window._closePopup()
 end
 tab:Select()
 local section = tab:CreateSection({ Name = "Controls", Side = "Right" })
-assert(section._wrapper.Parent.Position.X.Offset == 318.5 and section._wrapper.Parent.Position.Y.Offset == 15)
+assert(section._wrapper.Parent.Position.X.Offset == 323 and section._wrapper.Parent.Position.Y.Offset == 15)
+assert(section._wrapper.Parent.Size.X.Offset == 292)
+do
+    local leftSection = tab:CreateSection({ Name = "Left", Side = "Left" })
+    local left = leftSection._wrapper.Parent
+    assert(left.Position.X.Offset == 15 and left.Size.X.Offset == 292)
+    assert(section._wrapper.Parent.Position.X.Offset - (left.Position.X.Offset + left.Size.X.Offset) == 16)
+end
 local panel
 for _, child in ipairs(section._wrapper:GetChildren()) do
     if child:IsA("Frame") then panel = child end
@@ -389,9 +407,9 @@ local slider = section:Slider({ Flag = "s", Min = 0, Max = 10, Step = 2, Default
 assert(slider:Get() == 6)
 local sliderRow = section._entries[#section._entries].object
 local sliderHit, sliderValue = sliderRow:FindFirstChild("SliderHit"), sliderRow:FindFirstChild("SliderValue")
-assert(sliderHit and sliderValue and sliderHit.Position.X.Offset == -134 and sliderValue.Size.Y.Offset == 24)
+assert(sliderHit and sliderValue and sliderHit.Position.X.Offset == -132 and sliderValue.Size.Y.Offset == 24)
 sliderValue.TextBounds = { X = 40, Y = 12 }
-assert(sliderValue.Size.X.Offset == 52 and sliderHit.Size.X.Offset == 70)
+assert(sliderValue.Size.X.Offset == 52 and sliderHit.Size.X.Offset == 68)
 slider:Set(50); assert(slider:Get() == 10)
 slider:Set(-5); assert(slider:Get() == 0)
 sliderValue.Text = "9"; sliderValue.FocusLost:Fire(); assert(slider:Get() == 10)
@@ -410,7 +428,8 @@ local dropdown = section:Dropdown({ Flag = "d", Items = { "A", "B" }, Default = 
 assert(dropdown:Get() == "B")
 local trigger
 for _, object in ipairs(instances) do if object.Name == "DropdownButton" then trigger = object end end
-assert(trigger and trigger.Position.X.Scale == 1 and trigger.Position.X.Offset == -134 and trigger.Size.X.Offset == 134)
+assert(trigger and trigger.Position.X.Scale == 1 and trigger.Position.X.Offset == -132 and trigger.Size.X.Offset == 132)
+assert(trigger:FindFirstChild("DropdownArrow").Position.Y.Offset == -5.5)
 trigger.AbsolutePosition = { X = 300, Y = 100 }; trigger.AbsoluteSize = { X = 134, Y = 24 }
 assert(section._entries[1].object.Size.Y.Offset == 24)
 assert(not section._entries[1].separator.Visible and section._entries[2].separator.Visible)
