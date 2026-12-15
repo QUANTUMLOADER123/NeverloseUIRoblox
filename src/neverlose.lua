@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "3.8.0", Flags = {} }
+local Library = { Version = "3.9.0", Flags = {} }
 -- Port of the unit-scale geometry in menu_core.h and players_ui.h. Roblox
 -- UIScale scales this coordinate system as a whole. Font metrics are from
 -- the supplied NotoSans-Regular.ttf at 13px/10px (FreeType: 18px/14px).
@@ -160,14 +160,107 @@ end
 function Library:CreateWindow(options)
     options = options or {}
     local window = { Flags = {}, _connections = {}, _tabs = {}, _sections = {}, _destroyed = false,
-        _configFields = {}, _configOrder = {}, _presets = {} }
+        _configFields = {}, _configOrder = {}, _presets = {}, _bindings = {} }
+    -- C++ keybinds override a setting without replacing the stored value.
+    -- Later bindings win when several bindings target the same setting.
+    local function copyValue(value)
+        if typeof(value) ~= "table" then return value end
+        local copy = {}; for i, v in ipairs(value) do copy[i] = v end; return copy
+    end
+    local function effectiveValue(flag, base)
+        for i = #window._bindings, 1, -1 do
+            local binding = window._bindings[i]
+            local field = window._configFields[flag]
+            if binding._active and binding.Target == flag and field and field.validate(binding._value) then return binding._value end
+        end
+        return base
+    end
+    local function publishValue(flag, base, fn, silent)
+        local value = base
+        if flag then value = effectiveValue(flag, base) end
+        if flag then setFlag(window, flag, copyValue(value)); Library.Flags[flag] = copyValue(value) end
+        if not silent then callback(fn, copyValue(value)) end
+    end
+    local function notifyTarget(flag, silent)
+        local field = window._configFields[flag]
+        if field and field.notify then field.notify(silent) end
+    end
+    function window:GetEffective(flag)
+        local field = self._configFields[flag]
+        if not field then return nil end
+        return copyValue(effectiveValue(flag, field.get()))
+    end
+    function window:GetBindings(flag)
+        local result = {}
+        for _, binding in ipairs(self._bindings) do
+            if not flag or binding.Target == flag then table.insert(result, binding) end
+        end
+        return result
+    end
+    function window:CreateBinding(opts)
+        opts = opts or {}
+        assert(not self._destroyed, "Window is destroyed")
+        assert(#self._bindings < 128, "Keybind limit: 128")
+        local field = self._configFields[opts.Target]
+        assert(field and field.notify, "Unknown or non-bindable target flag")
+        local key = opts.Key or Enum.KeyCode.Unknown
+        assert(typeof(key) == "EnumItem" and key.EnumType == Enum.KeyCode, "Invalid binding key")
+        local mode = opts.Mode or "Toggle"
+        assert(mode == "Toggle" or mode == "Hold", "Invalid binding mode")
+        local value = opts.Value
+        if value == nil and opts.ValueIsNil ~= true then value = field.get() end
+        assert(field.validate(value), "Invalid binding value")
+        local binding = { Target = opts.Target, _key = key, _mode = mode, _value = copyValue(value),
+            _active = false, _down = false, _destroyed = false }
+        table.insert(self._bindings, binding)
+        function binding:IsActive() return self._active end
+        function binding:GetKey() return self._key end
+        function binding:GetMode() return self._mode end
+        function binding:GetValue() return copyValue(self._value) end
+        function binding:_activate(active, silent)
+            active = not not active
+            if self._destroyed or self._active == active then return end
+            self._active = active
+            notifyTarget(self.Target, silent)
+        end
+        function binding:SetKey(nextKey, silent)
+            if self._destroyed or typeof(nextKey) ~= "EnumItem" or nextKey.EnumType ~= Enum.KeyCode then return false end
+            if nextKey ~= self._key then self:_activate(false, silent); self._key = nextKey; self._down = false end
+            return true
+        end
+        function binding:SetMode(nextMode, silent)
+            if self._destroyed or (nextMode ~= "Toggle" and nextMode ~= "Hold") then return false end
+            if nextMode ~= self._mode then self:_activate(false, silent); self._mode = nextMode; self._down = false end
+            return true
+        end
+        function binding:SetValue(nextValue, silent)
+            if self._destroyed or not field.validate(nextValue) then return false end
+            self._value = copyValue(nextValue)
+            if self._active then notifyTarget(self.Target, silent) end
+            return true
+        end
+        function binding:Destroy(silent)
+            if self._destroyed then return end
+            self:_activate(false, silent); self._destroyed = true
+            for i, entry in ipairs(window._bindings) do
+                if entry == self then table.remove(window._bindings, i); break end
+            end
+        end
+        return binding
+    end
+    local function resetBindings(silent)
+        for _, binding in ipairs(window:GetBindings()) do
+            binding._down = false
+            binding:_activate(false, silent)
+        end
+    end
     -- Configs contain only explicitly registered control flags, never arbitrary
     -- executor state. Validation happens before applying any value.
-    local function registerConfigField(flag, get, set, validate)
+    local function registerConfigField(flag, get, set, validate, notify)
         if not flag then return end
         assert(type(flag) == "string" and flag ~= "", "Flag must be a non-empty string")
         if not window._configFields[flag] then table.insert(window._configOrder, flag) end
-        window._configFields[flag] = { get = get, set = set, validate = validate }
+        window._configFields[flag] = { get = get, set = set, validate = validate, notify = notify }
     end
     local function encodeConfigValue(value)
         local kind = typeof(value)
@@ -230,11 +323,16 @@ function Library:CreateWindow(options)
         for _, flag in ipairs(self._configOrder) do
             values[flag] = encodeConfigValue(self._configFields[flag].get())
         end
-        return { version = 1, values = values }
+        local bindings = {}
+        for _, binding in ipairs(self._bindings) do
+            table.insert(bindings, { target = binding.Target, key = encodeConfigValue(binding._key),
+                mode = binding._mode, value = encodeConfigValue(binding._value) })
+        end
+        return { version = 1, values = values, bindings = bindings }
     end
     function window:ImportConfig(data, silent)
         if self._destroyed then return false, "Window is destroyed" end
-        local pending = {}
+        local pending, bindingRecords = {}, nil
         local ok, err = pcall(function()
             assert(type(data) == "table" and data.version == 1 and type(data.values) == "table", "Invalid config format or version")
             for _, flag in ipairs(self._configOrder) do
@@ -245,9 +343,37 @@ function Library:CreateWindow(options)
                     table.insert(pending, { field = field, value = value })
                 end
             end
+            if data.bindings ~= nil then
+                assert(type(data.bindings) == "table" and #data.bindings <= 128, "Invalid bindings")
+                local count = 0
+                for index in pairs(data.bindings) do
+                    assert(type(index) == "number" and index >= 1 and index % 1 == 0 and index <= #data.bindings, "Invalid binding index")
+                    count = count + 1
+                end
+                assert(count == #data.bindings, "Sparse bindings")
+                bindingRecords = {}
+                for _, record in ipairs(data.bindings) do
+                    assert(type(record) == "table" and type(record.target) == "string", "Invalid binding")
+                    local field = self._configFields[record.target]
+                    assert(field and field.notify, "Unknown binding target")
+                    local key, value = decodeConfigValue(record.key, 0), decodeConfigValue(record.value, 0)
+                    assert(typeof(key) == "EnumItem" and key.EnumType == Enum.KeyCode, "Invalid binding key")
+                    assert(record.mode == "Toggle" or record.mode == "Hold", "Invalid binding mode")
+                    assert(field.validate(value), "Invalid binding value")
+                    table.insert(bindingRecords, { Target = record.target, Key = key, Mode = record.mode, Value = value, ValueIsNil = true })
+                end
+            end
         end)
         if not ok then return false, tostring(err) end
+        if self._closePopup then self._closePopup() end
+        resetBindings(silent == true)
+        if bindingRecords then
+            for _, binding in ipairs(self._bindings) do binding._destroyed = true end
+            self._bindings = {}
+            self._capturingBinding = nil; self._capturingKey = false
+        end
         for _, entry in ipairs(pending) do entry.field.set(entry.value, silent == true) end
+        if bindingRecords then for _, record in ipairs(bindingRecords) do self:CreateBinding(record) end end
         return true
     end
     function window:EncodeConfig()
@@ -259,27 +385,62 @@ function Library:CreateWindow(options)
         if not ok then return false, tostring(result) end
         return self:ImportConfig(result, silent)
     end
+    local function persistentPresetsAvailable()
+        return options.PersistentPresets ~= false and type(writefile) == "function" and type(readfile) == "function"
+            and type(isfolder) == "function" and type(makefolder) == "function" and type(listfiles) == "function"
+            and type(isfile) == "function" and type(delfile) == "function"
+    end
     function window:SavePreset(name)
         if type(name) ~= "string" or #name == 0 or #name > 64 then return false, "Invalid preset name" end
+        if persistentPresetsAvailable() then
+            local ok, err = self:SavePresetFile(name)
+            if not ok then return false, err end
+        end
         self._presets[name] = self:ExportConfig()
         self:SetProfile(name)
         return true
     end
     function window:LoadPreset(name, silent)
         local preset = self._presets[name]
+        if not preset and persistentPresetsAvailable() then return self:LoadPresetFile(name, silent) end
         if not preset then return false, "Preset not found" end
         local ok, err = self:ImportConfig(preset, silent)
         if ok then self:SetProfile(name) end
         return ok, err
     end
     function window:DeletePreset(name)
-        if not self._presets[name] then return false end
+        local exists = self._presets[name] ~= nil
+        if persistentPresetsAvailable() then
+            if type(name) ~= "string" or #name < 1 or #name > 64 or not name:match("^[%w _%-]+$") then
+                return false, "Invalid file preset name"
+            end
+            local path = "NeverloseUI/" .. name .. ".json"
+            local ok, result = pcall(function()
+                if isfile(path) then delfile(path); return true end
+                return false
+            end)
+            if not ok then return false, tostring(result) end
+            exists = exists or result
+        end
+        if not exists then return false, "Preset not found" end
         self._presets[name] = nil
         return true
     end
     function window:ListPresets()
-        local result = {}
-        for name in pairs(self._presets) do table.insert(result, name) end
+        local found, result = {}, {}
+        for name in pairs(self._presets) do found[name] = true end
+        if persistentPresetsAvailable() then
+            local ok, paths = pcall(function() return isfolder("NeverloseUI") and listfiles("NeverloseUI") or {} end)
+            if ok and type(paths) == "table" then
+                for _, path in ipairs(paths) do
+                    if type(path) == "string" then
+                        local name = path:match("([^/\\]+)%.json$")
+                        if name and #name <= 64 and name:match("^[%w _%-]+$") then found[name] = true end
+                    end
+                end
+            end
+        end
+        for name in pairs(found) do table.insert(result, name) end
         table.sort(result)
         return result
     end
@@ -530,7 +691,9 @@ function Library:CreateWindow(options)
     close.Position = UDim2.new(1, -26, 0, 17)
     local closeIcon = icon(close, "x", UDim2.fromOffset(13, 13), theme.muted); closeIcon.Position = UDim2.fromOffset(5, 6)
     create("Frame", { Position = UDim2.new(0, 16, 1, -1), Size = UDim2.new(1, -32, 0, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, header)
-    local pages = create("Frame", { Position = UDim2.fromOffset(170, 55), Size = UDim2.new(1, -170, 1, -55), BackgroundTransparency = 1 }, root)
+    -- content_transition.h: 150ms cubic-out fade and a 10px vertical slide.
+    local pages = create("CanvasGroup", { Name = "PageTransition", Position = UDim2.fromOffset(170, 55),
+        Size = UDim2.new(1, -170, 1, -55), BackgroundTransparency = 1, GroupTransparency = 0, BorderSizePixel = 0 }, root)
     function window:SetVisible(visible)
         if self._destroyed then return end
         gui.Enabled = not not visible
@@ -538,13 +701,20 @@ function Library:CreateWindow(options)
     bind(window, gui:GetPropertyChangedSignal("Enabled"), function()
         if blur then blur.Enabled = gui.Enabled end
         if glass and not gui.Enabled then glass.Transparency = 1 end
-        if not gui.Enabled then closePopup() end
+        if not gui.Enabled then closePopup(); if window._hideTooltip then window:_hideTooltip(true) end end
     end)
     function window:Toggle() if not self._destroyed then self:SetVisible(not gui.Enabled) end end
     function window:Destroy()
         if self._destroyed then return end
+        resetBindings(true)
+        self._pageRevision = (self._pageRevision or 0) + 1
+        if self._pageTweenConnection then self._pageTweenConnection:Disconnect(); self._pageTweenConnection = nil end
+        if self._pageTween then self._pageTween:Cancel(); self._pageTween = nil end
+        for _, binding in ipairs(self._bindings) do binding._destroyed = true end
+        self._bindings = {}
         self._destroyed = true
         closePopup()
+        if self._hideTooltip then self:_hideTooltip(true) end
         for _, connection in ipairs(self._connections) do connection:Disconnect() end
         if glass then glass:Destroy() end
         if blur then blur:Destroy() end
@@ -590,23 +760,63 @@ function Library:CreateWindow(options)
             local remove = button(itemRow, "×", UDim2.fromOffset(28 * unit, 28 * unit), theme.panel)
             remove.Name = "DeletePresetButton"; remove.Position = UDim2.new(1, -28 * unit, 0, 2 * unit)
             remove.BackgroundTransparency = 1; remove.TextColor3 = theme.muted; remove.TextSize = 18 * unit
-            track(selectPreset.MouseButton1Click, function() window:LoadPreset(name); closePopup() end)
+            track(selectPreset.MouseButton1Click, function()
+                local ok = window:LoadPreset(name)
+                if ok then closePopup() else save.Text = "Load failed" end
+            end)
             track(remove.MouseButton1Click, function()
-                window:DeletePreset(name); closePopup(); openProfilePopup()
+                local ok = window:DeletePreset(name)
+                if ok then closePopup(); openProfilePopup() else save.Text = "Delete failed" end
             end)
         end
         track(save.MouseButton1Click, function()
             local ok = window:SavePreset(nameInput.Text)
-            if ok then closePopup() end
+            if ok then closePopup() else save.Text = "Save failed" end
         end)
         updatePopupPosition(popup)
         local appear = create("UIScale", { Scale = 0.96 }, popup.frame)
         TweenService:Create(appear, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
     end
     bind(window, profileButton.MouseButton1Click, openProfilePopup)
+    bind(window, UserInputService.InputBegan, function(input, processed)
+        if window._capturingBinding then
+            if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+            local binding = window._capturingBinding
+            window._capturingBinding = nil; window._capturingKey = false; window._lastCapturedInput = input
+            task.defer(function() if window._lastCapturedInput == input then window._lastCapturedInput = nil end end)
+            binding:SetKey(input.KeyCode == Enum.KeyCode.Escape and Enum.KeyCode.Unknown or input.KeyCode)
+            if window._popup and window._popup.refresh then window._popup.refresh() end
+            return
+        end
+        if processed or window._capturingKey or window._lastCapturedInput == input or
+            (window._popup and window._popup.kind == "BindingEditor") then return end
+        if type(UserInputService.GetFocusedTextBox) == "function" and UserInputService:GetFocusedTextBox() then return end
+        for _, binding in ipairs(window:GetBindings()) do
+            if not binding._destroyed and input.KeyCode ~= Enum.KeyCode.Unknown and input.KeyCode == binding._key and not binding._down then
+                binding._down = true
+                if binding._mode == "Hold" then binding:_activate(true)
+                else binding:_activate(not binding._active) end
+            end
+        end
+    end)
+    bind(window, UserInputService.InputEnded, function(input)
+        for _, binding in ipairs(window:GetBindings()) do
+            if not binding._destroyed and input.KeyCode == binding._key then
+                binding._down = false
+                if binding._mode == "Hold" then binding:_activate(false) end
+            end
+        end
+    end)
+    bind(window, UserInputService.WindowFocusReleased, function()
+        if window._capturingBinding then
+            window._capturingBinding = nil; window._capturingKey = false
+            if window._popup and window._popup.refresh then window._popup.refresh() end
+        end
+        resetBindings(false)
+    end)
     bind(window, close.MouseButton1Click, function() window:SetVisible(false) end)
     bind(window, UserInputService.InputBegan, function(input, processed)
-        if not processed and not window._capturingKey and input.KeyCode == menuKey then window:Toggle() end
+        if not processed and not window._capturingKey and window._lastCapturedInput ~= input and input.KeyCode == menuKey then window:Toggle() end
     end)
     local dragging, dragStart, startPosition, dragInput
     bind(window, header.InputBegan, function(input)
@@ -641,16 +851,17 @@ function Library:CreateWindow(options)
     end
     local function applySearch()
         closePopup()
+        if window._hideTooltip then window:_hideTooltip(true) end
         local query = string.lower(search.Text)
         for _, section in ipairs(window._sections) do
             local any = false
             for _, entry in ipairs(section._entries) do
-                local visible = query == "" or string.find(string.lower(entry.name), query, 1, true) ~= nil
+                local visible = entry.userVisible ~= false and (query == "" or string.find(string.lower(entry.name), query, 1, true) ~= nil)
                 entry.object.Visible = visible
                 any = any or visible
             end
             updateSeparators(section)
-            section._wrapper.Visible = query == "" or any
+            section._wrapper.Visible = any or (query == "" and #section._entries == 0)
         end
     end
     bind(window, search:GetPropertyChangedSignal("Text"), applySearch)
@@ -849,6 +1060,198 @@ function Library:CreateWindow(options)
         TweenService:Create(appear, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
     end
 
+    -- Shared world/preset description tooltip: 300ms hover, 200ms cubic-out.
+    local tooltipRevision = 0
+    local function positionTooltip(tip)
+        local pos, size = tip.anchor.AbsolutePosition, tip.anchor.AbsoluteSize
+        local origin, layerSize = popupLayer.AbsolutePosition, popupLayer.AbsoluteSize
+        local x = pos.X - origin.X + size.X + 15 * scale.Scale
+        local y = pos.Y - origin.Y + (size.Y - tip.height) * 0.5
+        tip.frame.Position = UDim2.fromOffset(math.clamp(x, 3, math.max(3, layerSize.X - tip.width - 3)),
+            math.clamp(y, 3, math.max(3, layerSize.Y - tip.height - 3)))
+    end
+    function window:_hideTooltip(immediate)
+        tooltipRevision = tooltipRevision + 1
+        local tip = self._tooltip
+        self._tooltip = nil
+        if not tip then return end
+        if tip.tween then tip.tween:Cancel() end
+        if immediate or self._destroyed then tip.frame:Destroy(); return end
+        local fade = TweenService:Create(tip.frame, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { GroupTransparency = 1 })
+        local connection
+        connection = fade.Completed:Connect(function() connection:Disconnect(); tip.frame:Destroy() end)
+        fade:Play()
+    end
+    function window:_beginTooltip(anchor, title, description)
+        self:_hideTooltip(true)
+        local revision = tooltipRevision
+        task.delay(0.3, function()
+            if self._destroyed or revision ~= tooltipRevision or not gui.Enabled or self._popup then return end
+            local unit = scale.Scale
+            local limit = math.max(80 * unit, math.min(20 * reference.fontHeight * unit, popupLayer.AbsoluteSize.X - 26 * unit))
+            local width, lines = 0, 1
+            local ok, measured = pcall(function()
+                return game:GetService("TextService"):GetTextSize(description, 13 * unit, Enum.Font.Roboto, Vector2.new(limit, 10000))
+            end)
+            if ok and measured then width = measured.X; lines = math.max(1, math.ceil(measured.Y / (reference.fontHeight * unit)))
+            else width = math.min(limit, #description * 7 * unit); lines = math.max(1, math.ceil(#description * 7 * unit / limit)) end
+            width = math.min(math.max(width, math.min(limit, #title * 8 * unit)) + 20 * unit, math.max(80 * unit, popupLayer.AbsoluteSize.X - 6 * unit))
+            local height = math.min((30 + reference.fontHeight * (1 + lines)) * unit, math.max(40 * unit, popupLayer.AbsoluteSize.Y - 6 * unit))
+            local frame = create("CanvasGroup", { Name = "DescriptionTooltip", Size = UDim2.fromOffset(width, height),
+                BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.08,
+                GroupTransparency = 1, BorderSizePixel = 0 }, popupLayer)
+            corner(frame, 10 * unit); local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
+            local heading = label(frame, title, UDim2.new(1, -20 * unit, 0, reference.fontHeight * unit), theme.text)
+            heading.Position = UDim2.fromOffset(10 * unit, 10 * unit); heading.FontFace = semiboldFont; heading.TextSize = 13 * unit
+            local body = label(frame, description, UDim2.new(1, -20 * unit, 0, reference.fontHeight * lines * unit), theme.muted)
+            body.Position = UDim2.fromOffset(10 * unit, (20 + reference.fontHeight) * unit)
+            body.TextSize = 13 * unit; body.TextWrapped = true; body.TextYAlignment = Enum.TextYAlignment.Top
+            local tip = { frame = frame, anchor = anchor, width = width, height = height }
+            self._tooltip = tip; positionTooltip(tip)
+            tip.tween = TweenService:Create(frame, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { GroupTransparency = 0 })
+            tip.tween:Play()
+        end)
+    end
+    bind(window, RunService.RenderStepped, function()
+        local tip = window._tooltip
+        if tip then
+            if not gui.Enabled or window._popup then window:_hideTooltip(true)
+            else positionTooltip(tip) end
+        end
+    end)
+
+    -- Compact target editor. It uses the same target/value model as the
+    -- reference keybind editor; unsupported game-specific targets are absent.
+    function window:OpenBindingEditor(flag, anchor)
+        local field = self._configFields[flag]
+        if not field or not field.notify or self._destroyed then return false end
+        anchor = anchor or root
+        closePopup(); resetBindings(false)
+        local unit, selected = scale.Scale, 1
+        local popup = { anchor = anchor, width = 250 * unit, height = 205 * unit,
+            placement = "right", gap = 7 * unit, kind = "BindingEditor", connections = {} }
+        popup.frame = create("Frame", { Name = "BindingEditor", Size = UDim2.fromOffset(popup.width, popup.height),
+            BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.08, BorderSizePixel = 0 }, popupLayer)
+        corner(popup.frame, 15 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
+        self._popup = popup
+        popup.cleanup = function()
+            if window._capturingBinding then window._capturingBinding = nil; window._capturingKey = false end
+        end
+        local function track(signal, fn) table.insert(popup.connections, signal:Connect(fn)) end
+        track(anchor:GetPropertyChangedSignal("AbsolutePosition"), function() updatePopupPosition(popup) end)
+        track(anchor:GetPropertyChangedSignal("AbsoluteSize"), closePopup)
+        local title = label(popup.frame, "Keybinds · " .. flag, UDim2.fromOffset(178 * unit, 25 * unit), theme.text)
+        title.Position = UDim2.fromOffset(10 * unit, 7 * unit); title.TextSize = 14 * unit; title.FontFace = semiboldFont
+        local add = button(popup.frame, "+", UDim2.fromOffset(28 * unit, 25 * unit), theme.control)
+        add.Name = "BindingAdd"; add.Position = UDim2.fromOffset(212 * unit, 7 * unit)
+        local previous = button(popup.frame, "‹", UDim2.fromOffset(27 * unit, 27 * unit), theme.control)
+        previous.Name = "BindingPrevious"; previous.Position = UDim2.fromOffset(10 * unit, 37 * unit)
+        local counter = label(popup.frame, "", UDim2.fromOffset(145 * unit, 27 * unit), theme.muted)
+        counter.Name = "BindingCounter"; counter.Position = UDim2.fromOffset(42 * unit, 37 * unit); counter.TextXAlignment = Enum.TextXAlignment.Center; counter.TextSize = 14 * unit
+        local nextButton = button(popup.frame, "›", UDim2.fromOffset(27 * unit, 27 * unit), theme.control)
+        nextButton.Name = "BindingNext"; nextButton.Position = UDim2.fromOffset(190 * unit, 37 * unit)
+        local remove = button(popup.frame, "×", UDim2.fromOffset(20 * unit, 27 * unit), theme.control)
+        remove.Name = "BindingRemove"; remove.Position = UDim2.fromOffset(220 * unit, 37 * unit)
+        local function rowLabel(text, y)
+            local labelObject = label(popup.frame, text, UDim2.fromOffset(60 * unit, 28 * unit), theme.muted)
+            labelObject.Position = UDim2.fromOffset(10 * unit, y * unit); labelObject.TextSize = 14 * unit
+        end
+        rowLabel("Key", 73); rowLabel("Mode", 108); rowLabel("Value", 143)
+        local key = button(popup.frame, "None", UDim2.fromOffset(165 * unit, 28 * unit), theme.control)
+        key.Name = "BindingKey"; key.Position = UDim2.fromOffset(75 * unit, 73 * unit); key.TextSize = 14 * unit
+        local mode = button(popup.frame, "Toggle", UDim2.fromOffset(165 * unit, 28 * unit), theme.control)
+        mode.Name = "BindingMode"; mode.Position = UDim2.fromOffset(75 * unit, 108 * unit); mode.TextSize = 14 * unit
+        local value = create("TextBox", { Name = "BindingValue", Position = UDim2.fromOffset(75 * unit, 143 * unit),
+            Size = UDim2.fromOffset(165 * unit, 28 * unit), BackgroundColor3 = theme.control, BorderSizePixel = 0,
+            TextColor3 = theme.text, TextSize = 14 * unit, Text = "", ClearTextOnFocus = false }, popup.frame)
+        corner(value, 5 * unit)
+        local hint = label(popup.frame, "Esc clears the key", UDim2.fromOffset(230 * unit, 20 * unit), theme.dim)
+        hint.Position = UDim2.fromOffset(10 * unit, 179 * unit); hint.TextSize = 12 * unit
+        local function current()
+            local bindings = window:GetBindings(flag)
+            selected = math.clamp(selected, 1, math.max(1, #bindings))
+            return bindings[selected], #bindings
+        end
+        local function format(v)
+            local kind = typeof(v)
+            if v == nil then return "" end
+            if kind == "Color3" then
+                return string.format("#%02X%02X%02X", math.floor(v.R * 255 + .5), math.floor(v.G * 255 + .5), math.floor(v.B * 255 + .5))
+            end
+            if kind == "EnumItem" then return v.Name end
+            if kind == "table" then local parts = {}; for _, item in ipairs(v) do table.insert(parts, tostring(item)) end; return table.concat(parts, ", ") end
+            return tostring(v)
+        end
+        function popup.refresh()
+            if window._popup ~= popup then return end
+            local binding, count = current()
+            counter.Text = count == 0 and "No bindings" or (tostring(selected) .. " / " .. tostring(count))
+            key.Text = binding and (window._capturingBinding == binding and "..." or inputName(binding:GetKey())) or "—"
+            mode.Text = binding and binding:GetMode() or "—"
+            value.Text = binding and format(binding:GetValue()) or ""
+            key.Active, mode.Active, value.Active, remove.Active = binding ~= nil, binding ~= nil, binding ~= nil, binding ~= nil
+        end
+        track(add.MouseButton1Click, function()
+            local bindings = window:GetBindings(flag)
+            for i, binding in ipairs(bindings) do
+                if binding:GetKey() == Enum.KeyCode.Unknown then selected = i; popup.refresh(); return end
+            end
+            if #window._bindings >= 128 then hint.Text = "Keybind limit: 128"; return end
+            window:CreateBinding({ Target = flag })
+            selected = #window:GetBindings(flag); popup.refresh()
+        end)
+        track(previous.MouseButton1Click, function() selected = selected - 1; popup.refresh() end)
+        track(nextButton.MouseButton1Click, function() selected = selected + 1; popup.refresh() end)
+        track(remove.MouseButton1Click, function()
+            local binding = current(); if binding then binding:Destroy(); popup.refresh() end
+        end)
+        track(key.MouseButton1Click, function()
+            local binding = current(); if not binding or window._capturingKey then return end
+            resetBindings(false); window._capturingBinding = binding; window._capturingKey = true; popup.refresh()
+        end)
+        track(mode.MouseButton1Click, function()
+            local binding = current(); if binding then binding:SetMode(binding:GetMode() == "Hold" and "Toggle" or "Hold"); popup.refresh() end
+        end)
+        track(value.FocusLost, function()
+            local binding = current(); if not binding then return end
+            local text, before = value.Text, binding:GetValue()
+            local kind, parsed = typeof(before), nil
+            if field.choices then
+                local choices = field.choices()
+                local function lookup(labelText)
+                    for _, choice in ipairs(choices) do if tostring(choice) == labelText then return choice end end
+                end
+                if field.multiple then
+                    parsed = {}
+                    for token in (text .. ","):gmatch("(.-),") do
+                        token = token:match("^%s*(.-)%s*$")
+                        if token ~= "" then
+                            local choice = lookup(token)
+                            if choice == nil then parsed = nil; break end
+                            table.insert(parsed, choice)
+                        end
+                    end
+                else parsed = lookup(text) end
+            elseif kind == "boolean" then
+                if text:lower() == "true" then parsed = true elseif text:lower() == "false" then parsed = false end
+            elseif kind == "number" then parsed = tonumber(text)
+            elseif kind == "string" then parsed = text
+            elseif kind == "Color3" then
+                local hex = text:gsub("^#", "")
+                if #hex == 6 and hex:match("^%x+$") then parsed = Color3.fromRGB(tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16)) end
+            elseif kind == "EnumItem" then
+                local ok, result = pcall(function() return Enum.KeyCode[text] end); if ok then parsed = result end
+            end
+            local validNil = field.choices and not field.multiple and text == ""
+            if (parsed == nil and not validNil) or not binding:SetValue(parsed) then hint.Text = "Invalid value" else hint.Text = "Esc clears the key" end
+            popup.refresh()
+        end)
+        popup.refresh(); updatePopupPosition(popup)
+        local appear = create("UIScale", { Scale = 0.96 }, popup.frame)
+        TweenService:Create(appear, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+        return true
+    end
+
     function window:CreateTab(tabOptions)
         tabOptions = tabOptions or {}
         local parentTab = tabOptions.Parent
@@ -935,16 +1338,60 @@ function Library:CreateWindow(options)
         end
         function tab:Select()
             closePopup()
+            if window._hideTooltip then window:_hideTooltip(true) end
             if self._parent then self._parent:SetExpanded(true) end
+            local wasSelected = window._selectedTab == self
             window._selectedTab = self
             for _, other in ipairs(window._tabs) do
                 local selected = other == self
-                other._page.Visible = selected
                 local info = TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
                 TweenService:Create(other._button, info, { BackgroundTransparency = selected and 0.64 or 1 }):Play()
                 TweenService:Create(other._navText, info, { TextColor3 = selected and Color3.fromRGB(242, 242, 242) or theme.muted }):Play()
                 TweenService:Create(other._navIcon, info, { ImageColor3 = selected and accent or theme.muted }):Play()
             end
+            if wasSelected then return end
+            window._pageRevision = (window._pageRevision or 0) + 1
+            local revision = window._pageRevision
+            if window._pageTweenConnection then window._pageTweenConnection:Disconnect(); window._pageTweenConnection = nil end
+            if window._pageTween then window._pageTween:Cancel(); window._pageTween = nil end
+            local function showSelected()
+                if window._destroyed or window._pageRevision ~= revision then return end
+                for _, other in ipairs(window._tabs) do other._page.Visible = other == self end
+                window._displayedTab = self
+            end
+            if not window._displayedTab then
+                showSelected(); pages.GroupTransparency = 0; pages.Position = UDim2.fromOffset(170, 55)
+                return
+            end
+            local info = TweenInfo.new(0.15, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
+            if window._displayedTab == self then
+                showSelected()
+                local reverse = TweenService:Create(pages, info, { GroupTransparency = 0, Position = UDim2.fromOffset(170, 55) })
+                window._pageTween = reverse
+                window._pageTweenConnection = reverse.Completed:Connect(function()
+                    if window._destroyed or window._pageRevision ~= revision then return end
+                    if window._pageTweenConnection then window._pageTweenConnection:Disconnect(); window._pageTweenConnection = nil end
+                    window._pageTween = nil
+                end)
+                reverse:Play()
+                return
+            end
+            local outgoing = TweenService:Create(pages, info, { GroupTransparency = 1, Position = UDim2.fromOffset(170, 65) })
+            window._pageTween = outgoing
+            window._pageTweenConnection = outgoing.Completed:Connect(function()
+                if window._destroyed or window._pageRevision ~= revision then return end
+                if window._pageTweenConnection then window._pageTweenConnection:Disconnect(); window._pageTweenConnection = nil end
+                showSelected()
+                local incoming = TweenService:Create(pages, info, { GroupTransparency = 0, Position = UDim2.fromOffset(170, 55) })
+                window._pageTween = incoming
+                window._pageTweenConnection = incoming.Completed:Connect(function()
+                    if window._destroyed or window._pageRevision ~= revision then return end
+                    if window._pageTweenConnection then window._pageTweenConnection:Disconnect(); window._pageTweenConnection = nil end
+                    window._pageTween = nil
+                end)
+                incoming:Play()
+            end)
+            outgoing:Play()
         end
         bind(window, navButton.MouseButton1Click, function()
             if #tab._children > 0 then
@@ -1120,7 +1567,7 @@ function Library:CreateWindow(options)
             sectionOptions = sectionOptions or {}
             local side = sectionOptions.Side
             local column = columns[(side == "Right" or side == "right" or side == 2) and 2 or 1]
-            local section = { _window = window, _entries = {} }
+            local section = { _window = window, _entries = {}, _entryByObject = {} }
             local wrapper = create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, column)
             section._wrapper = wrapper
             list(wrapper, 0)
@@ -1130,9 +1577,23 @@ function Library:CreateWindow(options)
                 BackgroundColor3 = Color3.fromRGB(21, 21, 29), BackgroundTransparency = 0.294, BorderSizePixel = 0 }, wrapper)
             corner(panel, 15); local panelStroke = stroke(panel, Color3.fromRGB(60, 60, 60)); panelStroke.Transparency = 0.765
             padding(panel, 7, reference.padding, 7, reference.padding); list(panel, reference.rowGap)
-            local function register(object, name)
-                table.insert(section._entries, { object = object, name = tostring(name or ""), separator = object:FindFirstChild("RowSeparator") })
-                if search.Text ~= "" then applySearch() else updateSeparators(section) end
+            local function register(object, name, flag, description)
+                local entry = { object = object, name = tostring(name or ""), userVisible = true,
+                    separator = object:FindFirstChild("RowSeparator") }
+                section._entryByObject[object] = entry
+                if type(description) == "string" and description ~= "" then
+                    object.Active = true
+                    bind(window, object.MouseEnter, function() if entry.enabled ~= false then window:_beginTooltip(object, tostring(name or ""), description) end end)
+                    bind(window, object.MouseLeave, function() window:_hideTooltip(false) end)
+                end
+                if flag then
+                    object.Active = true
+                    bind(window, object.InputBegan, function(input)
+                        if entry.enabled ~= false and input.UserInputType == Enum.UserInputType.MouseButton2 then window:OpenBindingEditor(flag, object) end
+                    end)
+                end
+                table.insert(section._entries, entry)
+                if search.Text ~= "" then applySearch() else section._wrapper.Visible = true; updateSeparators(section) end
                 return object
             end
             local function row(parent, height)
@@ -1151,14 +1612,14 @@ function Library:CreateWindow(options)
                     local n = tonumber(value)
                     if not n then return end
                     alpha = math.clamp(n, 0, 1); swatch.BackgroundTransparency = 1 - alpha
-                    setFlag(window, opts.AlphaFlag, alpha)
+                    publishValue(opts.AlphaFlag, alpha, opts.AlphaCallback, silent)
                     if window._popup and window._popup.anchor == swatch and window._popup.refresh then window._popup.refresh() end
-                    if not silent then callback(opts.AlphaCallback, alpha) end
                 end
                 item:SetAlpha(alpha, true)
                 registerConfigField(opts.AlphaFlag, function() return item:GetAlpha() end,
                     function(v, silent) item:SetAlpha(v, silent) end,
-                    function(v) return type(v) == "number" and v >= 0 and v <= 1 end)
+                    function(v) return type(v) == "number" and v >= 0 and v <= 1 end,
+                    function(silent) publishValue(opts.AlphaFlag, alpha, opts.AlphaCallback, silent) end)
             end
             local function attachColor(container, opts, rightOffset, item)
                 if typeof(opts.Color) ~= "Color3" then return end
@@ -1171,15 +1632,19 @@ function Library:CreateWindow(options)
                 function item:SetColor(value, silent)
                     if typeof(value) ~= "Color3" then return end
                     selectedColor = value; swatch.BackgroundColor3 = value
-                    setFlag(window, opts.ColorFlag, value)
+                    publishValue(opts.ColorFlag, value, opts.ColorCallback, silent)
                     if window._popup and window._popup.anchor == swatch and window._popup.refresh then window._popup.refresh() end
-                    if not silent then callback(opts.ColorCallback, value) end
                 end
                 item:SetColor(selectedColor, true)
                 registerConfigField(opts.ColorFlag, function() return item:GetColor() end,
-                    function(v, silent) item:SetColor(v, silent) end, function(v) return typeof(v) == "Color3" end)
+                    function(v, silent) item:SetColor(v, silent) end, function(v) return typeof(v) == "Color3" end,
+                    function(silent) publishValue(opts.ColorFlag, selectedColor, opts.ColorCallback, silent) end)
                 installAlpha(item, swatch, opts)
+                if opts.ColorFlag then
+                    bind(window, swatch.MouseButton2Click, function() if item._enabled ~= false then window:OpenBindingEditor(opts.ColorFlag, swatch) end end)
+                end
                 bind(window, swatch.MouseButton1Click, function()
+                    if item._enabled == false then return end
                     openColorPicker(swatch, function() return item:GetColor() end, function(v) item:SetColor(v) end,
                         function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors)
                 end)
@@ -1189,8 +1654,8 @@ function Library:CreateWindow(options)
                 local result = {}
                 function result:Get() return value end
                 function result:Set(nextValue, silent)
-                    value = nextValue; setFlag(window, flag, value); render(value)
-                    if not silent then callback(fn, value) end
+                    value = nextValue; render(value)
+                    publishValue(flag, value, fn, silent)
                 end
                 result:Set(initial, true)
                 local initialKind = typeof(initial)
@@ -1199,8 +1664,38 @@ function Library:CreateWindow(options)
                     function(v)
                         if result._configValidate then return result._configValidate(v) end
                         return typeof(v) == initialKind
-                    end)
+                    end,
+                    function(silent) publishValue(flag, value, fn, silent) end)
                 return result
+            end
+            local function installState(item, container, opts)
+                local entry = section._entryByObject[container]
+                item._enabled = true
+                local mask = button(container, "", UDim2.fromScale(1, 1), theme.background)
+                mask.Name = "DisabledMask"; mask.Visible = false; mask.BackgroundTransparency = 0.52; mask.ZIndex = 20
+                function item:SetEnabled(enabled)
+                    enabled = not not enabled
+                    if self._enabled == enabled then return end
+                    self._enabled, entry.enabled = enabled, enabled
+                    mask.Visible = not enabled
+                    if not enabled then
+                        closePopup()
+                        if window._hideTooltip then window:_hideTooltip(true) end
+                        if self._onDisable then self._onDisable() end
+                    end
+                end
+                function item:IsEnabled() return self._enabled end
+                function item:SetVisible(visible)
+                    visible = not not visible
+                    if entry.userVisible == visible then return end
+                    entry.userVisible = visible
+                    if not visible and self._onHide then self._onHide() end
+                    applySearch()
+                end
+                function item:IsVisible() return entry.userVisible end
+                if opts.Disabled then item:SetEnabled(false) end
+                if opts.Visible == false then item:SetVisible(false) end
+                return item
             end
             function section:Label(text)
                 local container = register(row(nil, 36), text)
@@ -1208,7 +1703,7 @@ function Library:CreateWindow(options)
             end
             function section:Button(opts)
                 opts = opts or {}
-                local container = register(row(nil, 38), opts.Name or "Button")
+                local container = register(row(nil, 38), opts.Name or "Button", nil, opts.Description)
                 local action = button(container, opts.Name or "Button", UDim2.new(1, 0, 0, 29), theme.control)
                 action.Position = UDim2.fromOffset(0, 4)
                 bind(window, action.MouseButton1Click, function() callback(opts.Callback) end)
@@ -1216,7 +1711,7 @@ function Library:CreateWindow(options)
             end
             function section:Toggle(opts)
                 opts = opts or {}
-                local container = register(row(), opts.Name or "Toggle")
+                local container = register(row(), opts.Name or "Toggle", opts.Flag, opts.Description)
                 local labelWidth = typeof(opts.Color) == "Color3" and -60 or -38
                 local rowHit = button(container, "", UDim2.new(1, labelWidth, 1, 0), theme.panel)
                 rowHit.Name = "ToggleRowHit"; rowHit.BackgroundTransparency = 1
@@ -1243,16 +1738,16 @@ function Library:CreateWindow(options)
                 local originalSet = item.Set
                 function item:Set(value, silent) originalSet(self, not not value, silent) end
                 attachColor(container, opts, 54, item)
-                bind(window, track.MouseButton1Click, function() item:Set(not item:Get()) end)
-                bind(window, rowHit.MouseButton1Click, function() item:Set(not item:Get()) end)
-                return item
+                bind(window, track.MouseButton1Click, function() if item._enabled ~= false then item:Set(not item:Get()) end end)
+                bind(window, rowHit.MouseButton1Click, function() if item._enabled ~= false then item:Set(not item:Get()) end end)
+                return installState(item, container, opts)
             end
             function section:Slider(opts)
                 opts = opts or {}
                 local min, max = tonumber(opts.Min) or 0, tonumber(opts.Max) or 100
                 assert(max > min, "Slider Max must be greater than Min")
                 local step = tonumber(opts.Step) or 1; assert(step > 0, "Slider Step must be positive")
-                local container = register(row(), opts.Name or "Slider")
+                local container = register(row(), opts.Name or "Slider", opts.Flag, opts.Description)
                 local total = math.min(reference.innerWidth * 0.68, math.floor(reference.innerWidth / 2.2) + 12)
                 label(container, opts.Name or "Slider", UDim2.new(1, -(total + 6), 1, 0))
                 local valueText = create("TextBox", { Name = "SliderValue", Size = UDim2.fromOffset(24, reference.rowHeight),
@@ -1288,6 +1783,9 @@ function Library:CreateWindow(options)
                     valueText.Text = tostring(value) .. (opts.Suffix or "")
                     layoutSlider()
                 end, opts.Callback)
+                item._configValidate = function(v)
+                    return type(v) == "number" and v == v and v >= min and v <= max
+                end
                 local originalSet = item.Set
                 function item:Set(value, silent)
                     value = tonumber(value) or min
@@ -1295,7 +1793,9 @@ function Library:CreateWindow(options)
                     originalSet(self, math.floor(value * 1000000 + 0.5) / 1000000, silent)
                 end
                 item:Set(opts.Default or min, true)
+                item._onDisable = function() pcall(function() valueText:ReleaseFocus() end) end
                 bind(window, valueText.FocusLost, function()
+                    if item._enabled == false then valueText.Text = tostring(item:Get()) .. (opts.Suffix or ""); layoutSlider(); return end
                     local raw = valueText.Text
                     local parsed = tonumber(raw) or tonumber(raw:match("^%s*([+-]?%d*%.?%d+)"))
                     if parsed then item:Set(parsed)
@@ -1303,20 +1803,21 @@ function Library:CreateWindow(options)
                 end)
                 local sliding = false
                 local function update(input)
-                    if bar.AbsoluteSize.X <= 0 then return end
+                    if item._enabled == false or bar.AbsoluteSize.X <= 0 then return end
                     item:Set(min + math.clamp((input.Position.X - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1) * (max - min))
                 end
                 bind(window, hit.InputBegan, function(input)
+                    if item._enabled == false then return end
                     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then sliding = input; update(input) end
                 end)
                 bind(window, UserInputService.InputChanged, function(input) if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input == sliding) then update(input) end end)
                 bind(window, UserInputService.InputEnded, function(input) if input == sliding then sliding = false end end)
-                return item
+                return installState(item, container, opts)
             end
             function section:Dropdown(opts)
                 opts = opts or {}
                 local items, multi = opts.Items or {}, opts.Multi == true
-                local container = register(row(), opts.Name or "Dropdown")
+                local container = register(row(), opts.Name or "Dropdown", opts.Flag, opts.Description)
                 local labelWidth = -(reference.selectWidth + (typeof(opts.Color) == "Color3" and 28 or 6))
                 local rowHit = button(container, "", UDim2.new(1, labelWidth, 1, 0), theme.panel)
                 rowHit.Name = "DropdownRowHit"; rowHit.BackgroundTransparency = 1
@@ -1345,6 +1846,11 @@ function Library:CreateWindow(options)
                 end
                 local item = control(opts.Flag, multi and {} or nil, function(value) selectedLabel.Text = display(value) end, opts.Callback)
                 local originalSet, originalGet = item.Set, item.Get
+                if opts.Flag then
+                    local field = window._configFields[opts.Flag]
+                    field.choices = function() return items end
+                    field.multiple = multi
+                end
                 item._configValidate = function(value)
                     if not multi then return value == nil or table.find(items, value) ~= nil end
                     if type(value) ~= "table" then return false end
@@ -1366,9 +1872,7 @@ function Library:CreateWindow(options)
                         for _, allowed in ipairs(items) do
                             if table.find(value, allowed) and not table.find(filtered, allowed) then table.insert(filtered, allowed) end
                         end
-                        originalSet(self, filtered, true)
-                        if opts.Flag then window.Flags[opts.Flag] = copy(filtered); Library.Flags[opts.Flag] = copy(filtered) end
-                        if not silent then callback(opts.Callback, copy(filtered)) end
+                        originalSet(self, filtered, silent)
                     else
                         if value ~= nil and not table.find(items, value) then return end
                         originalSet(self, value, silent)
@@ -1383,10 +1887,16 @@ function Library:CreateWindow(options)
                     if multi then self:Set(default ~= nil and default or previous)
                     elseif default ~= nil and table.find(items, default) then self:Set(default)
                     elseif not table.find(items, previous) then self:Set(nil) end
+                    if opts.Flag then
+                        for _, binding in ipairs(window:GetBindings(opts.Flag)) do
+                            if not item._configValidate(binding:GetValue()) then binding:Destroy(true) end
+                        end
+                    end
                 end
                 item:Set(opts.Default ~= nil and opts.Default or (multi and {} or items[1]), true)
                 attachColor(container, opts, reference.selectWidth + 22, item)
                 local function open()
+                    if item._enabled == false then return end
                     if window._popup and window._popup.anchor == selectButton then closePopup(); return end
                     closePopup()
                     if #items == 0 then return end
@@ -1447,7 +1957,7 @@ function Library:CreateWindow(options)
                 end
                 bind(window, selectButton.MouseButton1Click, open)
                 bind(window, rowHit.MouseButton1Click, open)
-                return item
+                return installState(item, container, opts)
             end
             function section:MultiDropdown(options)
                 local copy = {}; for key, value in pairs(options or {}) do copy[key] = value end
@@ -1456,7 +1966,7 @@ function Library:CreateWindow(options)
             end
             function section:Textbox(opts)
                 opts = opts or {}
-                local container = register(row(), opts.Name or "Textbox")
+                local container = register(row(), opts.Name or "Textbox", opts.Flag, opts.Description)
                 label(container, opts.Name or "Textbox", UDim2.new(1, -132, 1, 0))
                 local box = create("TextBox", { Position = UDim2.new(1, -125, 0.5, -12), Size = UDim2.fromOffset(125, 24),
                     BackgroundColor3 = theme.control, BorderSizePixel = 0, TextColor3 = theme.text, PlaceholderColor3 = theme.muted,
@@ -1466,12 +1976,15 @@ function Library:CreateWindow(options)
                 local item = control(opts.Flag, tostring(opts.Default or ""), function(value) box.Text = tostring(value) end, opts.Callback)
                 local originalSet = item.Set
                 function item:Set(value, silent) originalSet(self, tostring(value or ""), silent) end
-                bind(window, box.FocusLost, function() item:Set(box.Text) end)
-                return item
+                item._onDisable = function() pcall(function() box:ReleaseFocus() end) end
+                bind(window, box.FocusLost, function()
+                    if item._enabled ~= false then item:Set(box.Text) else box.Text = item:Get() end
+                end)
+                return installState(item, container, opts)
             end
             function section:Colorpicker(opts)
                 opts = opts or {}
-                local container = register(row(), opts.Name or "Color")
+                local container = register(row(), opts.Name or "Color", opts.Flag, opts.Description)
                 label(container, opts.Name or "Color", UDim2.new(1, -38, 1, 0))
                 local swatch = button(container, "", UDim2.fromOffset(16, 16), theme.control)
                 swatch.Name = "ColorSwatch"; swatch.Position = UDim2.new(1, -16, 0.5, -8)
@@ -1486,14 +1999,15 @@ function Library:CreateWindow(options)
                 end
                 installAlpha(item, swatch, opts)
                 bind(window, swatch.MouseButton1Click, function()
+                    if item._enabled == false then return end
                     openColorPicker(swatch, function() return item:Get() end, function(v) item:Set(v) end,
                         function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors)
                 end)
-                return item
+                return installState(item, container, opts)
             end
             function section:Keybind(opts)
                 opts = opts or {}
-                local container = register(row(), opts.Name or "Keybind")
+                local container = register(row(), opts.Name or "Keybind", opts.Flag, opts.Description)
                 local showMode = opts.Mode ~= nil or opts.ModeSelector == true
                 label(container, opts.Name or "Keybind", UDim2.new(1, showMode and -155 or -85, 1, 0))
                 local keyButton = button(container, "", UDim2.fromOffset(70, 24), theme.control)
@@ -1547,13 +2061,16 @@ function Library:CreateWindow(options)
                     if not capturing then return end
                     capturing = false; window._capturingKey = false; keyButton.Text = inputName(item:Get())
                 end
+                item._onDisable = function() cancelCapture(); setActive(false, false, item:Get()); down = false end
+                item._onHide = cancelCapture
                 bind(window, keyButton.MouseButton1Click, function()
-                    if window._capturingKey then return end
-                    closePopup(); capturing = true; window._capturingKey = true; keyButton.Text = "..."
+                    if item._enabled == false or window._capturingKey then return end
+                    closePopup(); resetBindings(false); capturing = true; window._capturingKey = true; keyButton.Text = "..."
                 end)
                 bind(window, gui:GetPropertyChangedSignal("Enabled"), function() if not gui.Enabled then cancelCapture() end end)
                 if modeButton then
                     bind(window, modeButton.MouseButton1Click, function()
+                        if item._enabled == false then return end
                         if window._popup and window._popup.anchor == modeButton then closePopup(); return end
                         closePopup()
                         local unit = scale.Scale
@@ -1581,6 +2098,7 @@ function Library:CreateWindow(options)
                     end)
                 end
                 bind(window, UserInputService.InputBegan, function(input, processed)
+                    if item._enabled == false then return end
                     if capturing then
                         if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
                         capturing = false; window._capturingKey = false; window._lastCapturedInput = input
@@ -1605,10 +2123,10 @@ function Library:CreateWindow(options)
                     end
                 end)
                 bind(window, UserInputService.WindowFocusReleased, function()
-                    down = false
+                    cancelCapture(); down = false
                     if mode == "Hold" then setActive(false, false, item:Get()) end
                 end)
-                return item
+                return installState(item, container, opts)
             end
             table.insert(self._sections, section); table.insert(window._sections, section)
             if search.Text ~= "" then applySearch() end

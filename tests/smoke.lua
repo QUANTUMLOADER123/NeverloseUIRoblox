@@ -59,7 +59,12 @@ ColorSequenceKeypoint = { new = function(...) return { ... } end }
 NumberSequence = { new = function(...) return { ... } end }
 Font = { new = function(id, weight) return { Family = id, Weight = weight } end,
     fromEnum = function(font) return { Family = font } end }
-task = { defer = function(fn) fn() end }
+local delayed = {}
+task = { defer = function(fn) fn() end, delay = function(_, fn) table.insert(delayed, fn) end }
+local function flushDelayed()
+    local pending = delayed; delayed = {}
+    for _, fn in ipairs(pending) do fn() end
+end
 UDim = { new = function(a, b) return { Scale = a, Offset = b } end }
 UDim2 = {
     new = function(a, b, c, d) return { X = UDim.new(a, b), Y = UDim.new(c, d) } end,
@@ -93,7 +98,7 @@ local methods = {}
 function methods:IsA(class)
     return self._class == class or (class == "BasePart" and self._class == "Part")
         or (class == "LuaSourceContainer" and (self._class == "Script" or self._class == "LocalScript" or self._class == "ModuleScript"))
-        or (class == "GuiObject" and (self._class == "Frame" or self._class == "ScrollingFrame" or self._class == "TextButton" or self._class == "TextLabel" or self._class == "TextBox" or self._class == "ImageLabel" or self._class == "ViewportFrame"))
+        or (class == "GuiObject" and (self._class == "Frame" or self._class == "CanvasGroup" or self._class == "ScrollingFrame" or self._class == "TextButton" or self._class == "TextLabel" or self._class == "TextBox" or self._class == "ImageLabel" or self._class == "ViewportFrame"))
 end
 function methods:GetChildren() return self._children end
 function methods:FindFirstChild(name)
@@ -108,7 +113,7 @@ function methods:GetPropertyChangedSignal(name)
 end
 function methods:Destroy() self._destroyed = true end
 function methods:CaptureFocus() self._focused = true end
-local eventNames = { InputBegan = true, InputChanged = true, InputEnded = true, MouseButton1Click = true, FocusLost = true, MouseEnter = true, MouseLeave = true, WindowFocusReleased = true }
+local eventNames = { InputBegan = true, InputChanged = true, InputEnded = true, MouseButton1Click = true, MouseButton2Click = true, FocusLost = true, MouseEnter = true, MouseLeave = true, WindowFocusReleased = true }
 local instanceMeta = {
     __index = function(self, key)
         if methods[key] then return methods[key] end
@@ -139,13 +144,20 @@ camera.ScreenPointToRay = function(_, x, y) return { Origin = Vector3.new(x,y,0)
 local runService = { RenderStepped = signal() }
 workspace = Instance.new("Workspace")
 workspace.CurrentCamera = camera
-local tweenService = { Create = function(_, object, _, properties)
-    local completed = signal()
-    return { Completed = completed, Play = function()
-        for key, value in pairs(properties) do object[key] = value end
-        completed:Fire()
-    end }
-end }
+local tweenService = { deferred = false, pending = {} }
+function tweenService:Create(object, info, properties)
+    local tween = { Completed = signal(), object = object, info = info, properties = properties }
+    function tween:Finish()
+        if self.cancelled then return end
+        for key, value in pairs(self.properties) do self.object[key] = value end
+        self.Completed:Fire()
+    end
+    function tween:Play()
+        if tweenService.deferred then table.insert(tweenService.pending, self) else self:Finish() end
+    end
+    function tween:Cancel() self.cancelled = true; self.Completed:Fire() end
+    return tween
+end
 local services = { RunService = runService, TweenService = tweenService, Players = { LocalPlayer = {} }, UserInputService = input, CoreGui = Instance.new("CoreGui"), Lighting = Instance.new("Lighting") }
 game = { GetService = function(_, name) assert(services[name], name); return services[name] end }
 
@@ -558,8 +570,120 @@ writefile = function(path, text) disk[path] = text end
 readfile = function(path) assert(disk[path], "missing"); return disk[path] end
 assert(window:SavePresetFile("Safe-1")); slider:Set(0, true)
 assert(window:LoadPresetFile("Safe-1", true) and slider:Get() == before)
-makefolder, isfolder, writefile, readfile = nil, nil, nil, nil
+local folderExists = false
+makefolder = function(name) assert(name == "NeverloseUI"); folderExists = true end
+isfolder = function() return folderExists end
+listfiles = function() local result = {}; for path in pairs(disk) do table.insert(result, path) end; return result end
+isfile = function(path) return disk[path] ~= nil end
+delfile = function(path) disk[path] = nil end
+local persistent1 = Library:CreateWindow({ Blur = false })
+local persistentSection = persistent1:CreateTab({ Name = "Persistence" }):CreateSection({ Name = "Test" })
+local persistedToggle = persistentSection:Toggle({ Flag = "persisted", Default = true })
+assert(persistent1:SavePreset("Stored") and disk["NeverloseUI/Stored.json"])
+local persistent2 = Library:CreateWindow({ Blur = false })
+local persisted2 = persistent2:CreateTab({ Name = "Persistence" }):CreateSection({ Name = "Test" }):Toggle({ Flag = "persisted", Default = false })
+assert(table.find(persistent2:ListPresets(), "Stored"))
+assert(persistent2:LoadPreset("Stored", true) and persisted2:Get() == true)
+assert(persistent2:DeletePreset("Stored") and not disk["NeverloseUI/Stored.json"])
+assert(not persistent2:SavePreset("../escape"))
+persistent1:Destroy(); persistent2:Destroy()
+makefolder, isfolder, writefile, readfile, listfiles, isfile, delfile = nil, nil, nil, nil, nil, nil, nil
+-- Bound values override flags while controls/presets retain their base values.
+local vPress = { KeyCode = Enum.KeyCode.V, UserInputType = Enum.UserInputType.Keyboard }
+local bPress = { KeyCode = Enum.KeyCode.B, UserInputType = Enum.UserInputType.Keyboard }
+slider:Set(2, true)
+local firstBinding = window:CreateBinding({ Target = "s", Key = Enum.KeyCode.V, Mode = "Toggle", Value = 6 })
+local secondBinding = window:CreateBinding({ Target = "s", Key = Enum.KeyCode.B, Mode = "Hold", Value = 8 })
+assert(window:GetEffective("s") == 2 and window.Flags.s == 2)
+input.InputBegan:Fire(vPress, false); assert(firstBinding:IsActive() and slider:Get() == 2 and window.Flags.s == 6)
+input.InputBegan:Fire(vPress, false); assert(firstBinding:IsActive())
+input.InputBegan:Fire(bPress, false); assert(secondBinding:IsActive() and window.Flags.s == 8)
+slider:Set(4, true); assert(slider:Get() == 4 and window.Flags.s == 8)
+assert(window:ExportConfig().values.s.value == 4)
+input.InputEnded:Fire(bPress); assert(not secondBinding:IsActive() and window.Flags.s == 6)
+input.InputEnded:Fire(vPress); input.InputBegan:Fire(vPress, false); assert(not firstBinding:IsActive() and window.Flags.s == 4)
+input.InputEnded:Fire(vPress)
+local falseBinding = window:CreateBinding({ Target = "t", Key = Enum.KeyCode.N, Value = false, Mode = "Hold" })
+toggle:Set(true, true)
+local nPress = { KeyCode = Enum.KeyCode.N, UserInputType = Enum.UserInputType.Keyboard }
+input.InputBegan:Fire(nPress, false); assert(toggle:Get() == true and window.Flags.t == false)
+input.WindowFocusReleased:Fire(); assert(not falseBinding:IsActive() and window.Flags.t == true)
+assert(not firstBinding:SetValue(100) and firstBinding:GetValue() == 6)
+local savedBindings = window:ExportConfig(); assert(#savedBindings.bindings == 3)
+local brokenBindings = window:ExportConfig(); brokenBindings.bindings[1].value = { type = "number", value = 999 }
+assert(not window:ImportConfig(brokenBindings, true) and #window:GetBindings() == 3)
+assert(window:ImportConfig(savedBindings, true)); assert(not firstBinding:SetKey(Enum.KeyCode.A))
+local restored = window:GetBindings("s"); assert(#restored == 2 and restored[1]:GetKey() == Enum.KeyCode.V)
+input.InputBegan:Fire(vPress, false); assert(window.Flags.s == 6)
+input.WindowFocusReleased:Fire(); assert(window.Flags.s == 4 and not restored[1]:IsActive())
+local arrayValue = { "Feet" }
+local multiBinding = window:CreateBinding({ Target = "multi", Key = Enum.KeyCode.J, Mode = "Hold", Value = arrayValue })
+arrayValue[1] = "Legs"
+local jPress = { KeyCode = Enum.KeyCode.J, UserInputType = Enum.UserInputType.Keyboard }
+input.InputBegan:Fire(jPress, false); assert(window.Flags.multi[1] == "Feet" and #multi:Get() == 0)
+window.Flags.multi[1] = "bad"; assert(window:GetEffective("multi")[1] == "Feet")
+input.InputEnded:Fire(jPress); assert(#window.Flags.multi == 0)
+local colorBinding = window:CreateBinding({ Target = "tint", Key = Enum.KeyCode.K, Mode = "Hold", Value = Color3.fromRGB(255, 0, 0) })
+local kPress = { KeyCode = Enum.KeyCode.K, UserInputType = Enum.UserInputType.Keyboard }
+input.InputBegan:Fire(kPress, false); assert(window.Flags.tint.R == 1 and math.floor(color:Get().R * 255 + 0.5) == 60)
+input.InputEnded:Fire(kPress); assert(math.floor(window.Flags.tint.R * 255 + 0.5) == 60)
+dropdown:Set("E", true)
+local nilBinding = window:CreateBinding({ Target = "d", Key = Enum.KeyCode.L, Mode = "Hold", ValueIsNil = true })
+local lPress = { KeyCode = Enum.KeyCode.L, UserInputType = Enum.UserInputType.Keyboard }
+input.InputBegan:Fire(lPress, false); assert(dropdown:Get() == "E" and window.Flags.d == nil)
+input.InputEnded:Fire(lPress); assert(window.Flags.d == "E")
+for _, binding in ipairs(window:GetBindings()) do binding:Destroy(true) end
+assert(#window:GetBindings() == 0)
+sliderRow.InputBegan:Fire({ UserInputType = Enum.UserInputType.MouseButton2 })
+assert(window._popup and window._popup.frame.Name == "BindingEditor")
+local editor = window._popup.frame
+local addBinding = editor:FindFirstChild("BindingAdd")
+local bindingKey = editor:FindFirstChild("BindingKey")
+local bindingMode = editor:FindFirstChild("BindingMode")
+local bindingValue = editor:FindFirstChild("BindingValue")
+assert(addBinding and bindingKey and bindingMode and bindingValue)
+addBinding.MouseButton1Click:Fire(); assert(#window:GetBindings("s") == 1)
+bindingValue.Text = "8"; bindingValue.FocusLost:Fire(); assert(window:GetBindings("s")[1]:GetValue() == 8)
+bindingValue.Text = "300"; bindingValue.FocusLost:Fire(); assert(window:GetBindings("s")[1]:GetValue() == 8)
+bindingMode.MouseButton1Click:Fire(); assert(window:GetBindings("s")[1]:GetMode() == "Hold")
+bindingKey.MouseButton1Click:Fire(); assert(window._capturingKey)
+input.WindowFocusReleased:Fire(); assert(not window._capturingKey and bindingKey.Text == "None")
+bindingKey.MouseButton1Click:Fire(); assert(window._capturingKey)
+input.InputBegan:Fire({ KeyCode = Enum.KeyCode.W, UserInputType = Enum.UserInputType.Keyboard }, false)
+assert(not window._capturingKey and window:GetBindings("s")[1]:GetKey() == Enum.KeyCode.W)
+window._closePopup()
+local wPress = { KeyCode = Enum.KeyCode.W, UserInputType = Enum.UserInputType.Keyboard }
+input.InputBegan:Fire(wPress, false); assert(window.Flags.s == 8 and slider:Get() == 4)
+input.InputEnded:Fire(wPress); assert(window.Flags.s == 4)
+window:OpenBindingEditor("s", sliderRow); editor = window._popup.frame
+editor:FindFirstChild("BindingRemove").MouseButton1Click:Fire(); assert(#window:GetBindings("s") == 0)
+window._closePopup()
+-- Visibility and disabled state remain independent of the search filter.
+local toggleRow = section._entries[1].object
+local toggleHit = toggleRow:FindFirstChild("ToggleRowHit")
+assert(toggleHit and toggle:IsEnabled() and toggle:IsVisible())
+toggle:Set(false, true); toggle:SetEnabled(false)
+assert(not toggle:IsEnabled() and toggleRow:FindFirstChild("DisabledMask").Visible)
+toggleHit.MouseButton1Click:Fire(); assert(toggle:Get() == false)
+toggle:Set(true, true); assert(toggle:Get() == true)
+toggle:SetEnabled(true); toggleHit.MouseButton1Click:Fire(); assert(toggle:Get() == false)
+slider:SetVisible(false); assert(not slider:IsVisible() and not sliderRow.Visible)
+search.Text = "slider"; assert(not sliderRow.Visible)
+search.Text = ""; assert(not sliderRow.Visible)
+slider:SetVisible(true); assert(slider:IsVisible() and sliderRow.Visible)
+slider:SetEnabled(false); sliderValue.Text = "10"; sliderValue.FocusLost:Fire(); assert(slider:Get() == 4)
+slider:SetEnabled(true)
+dropdown:SetEnabled(false); trigger.MouseButton1Click:Fire(); assert(not window._popup)
+dropdown:SetEnabled(true)
+color:SetEnabled(false); standaloneSwatch.MouseButton1Click:Fire(); assert(not window._popup)
+color:SetEnabled(true)
+modalKey:SetEnabled(false); input.InputBegan:Fire(press, false); assert(not modalKey:IsActive())
+modalKey:SetEnabled(true)
 local keyButton = keyRow:FindFirstChild("KeybindButton"); keyButton.MouseButton1Click:Fire(); assert(window._capturingKey)
+modalKey:SetVisible(false); assert(not window._capturingKey and not keyRow.Visible)
+modalKey:SetVisible(true); keyButton.MouseButton1Click:Fire(); assert(window._capturingKey)
+input.WindowFocusReleased:Fire(); assert(not window._capturingKey and keyButton.Text == "X")
+keyButton.MouseButton1Click:Fire(); assert(window._capturingKey)
 window:SetVisible(false); assert(not window._capturingKey and keyButton.Text == "X")
 window:SetVisible(true)
 input.InputBegan:Fire({ KeyCode = Enum.KeyCode.RightShift }, false); assert(window.Gui.Enabled == false)
@@ -582,6 +706,35 @@ assert(collapsedSearch and not collapsedSearch.Visible)
 collapsedButton.MouseButton1Click:Fire(); assert(collapsedSearch.Visible and collapsedSearch._focused)
 collapsedSearch.Text = "test"
 collapsedButton.MouseButton1Click:Fire(); assert(not collapsedSearch.Visible and collapsedSearch.Text == "")
+local tooltipSection = noBlurTab:CreateSection({ Name = "Description" })
+tooltipSection:Toggle({ Name = "With help", Flag = "help", Description = "A useful description." })
+local tipRow = tooltipSection._entries[#tooltipSection._entries].object
+tipRow.MouseEnter:Fire(); assert(not noBlurWindow._tooltip)
+flushDelayed(); assert(noBlurWindow._tooltip and noBlurWindow._tooltip.frame.Name == "DescriptionTooltip")
+runService.RenderStepped:Fire()
+local oldTip = noBlurWindow._tooltip.frame
+tipRow.MouseLeave:Fire(); assert(not noBlurWindow._tooltip and oldTip._destroyed)
+tipRow.MouseEnter:Fire(); tipRow.MouseLeave:Fire(); flushDelayed(); assert(not noBlurWindow._tooltip)
+tipRow.MouseEnter:Fire(); noBlurWindow:SetVisible(false); flushDelayed(); assert(not noBlurWindow._tooltip)
+noBlurWindow:SetVisible(true)
+local transitionGroup = noBlurWindow.Root:FindFirstChild("PageTransition")
+assert(transitionGroup and transitionGroup:IsA("CanvasGroup"))
+local nextTab = noBlurWindow:CreateTab({ Name = "Next" })
+local thirdTab = noBlurWindow:CreateTab({ Name = "Third" })
+tweenService.deferred = true; tweenService.pending = {}
+nextTab:Select(); assert(noBlurTab._page.Visible and not nextTab._page.Visible)
+local firstTween = noBlurWindow._pageTween
+thirdTab:Select(); assert(firstTween.cancelled and noBlurTab._page.Visible)
+local outgoing = noBlurWindow._pageTween; assert(outgoing ~= firstTween and outgoing.object == transitionGroup)
+firstTween:Finish(); assert(noBlurTab._page.Visible and not thirdTab._page.Visible)
+outgoing:Finish(); assert(not noBlurTab._page.Visible and thirdTab._page.Visible and transitionGroup.GroupTransparency == 1)
+local incoming = noBlurWindow._pageTween; assert(incoming and incoming ~= outgoing)
+incoming:Finish(); assert(transitionGroup.GroupTransparency == 0 and transitionGroup.Position.Y.Offset == 55 and not noBlurWindow._pageTween)
+nextTab:Select(); local interrupted = noBlurWindow._pageTween
+thirdTab:Select(); assert(interrupted.cancelled and thirdTab._page.Visible)
+local reverse = noBlurWindow._pageTween; assert(reverse.properties.GroupTransparency == 0)
+reverse:Finish(); assert(not noBlurWindow._pageTween and thirdTab._page.Visible)
+tweenService.deferred = false; tweenService.pending = {}
 noBlurWindow:Destroy()
 local zeroBlurWindow = Library:CreateWindow({ BlurIntensity = 0 })
 assert(zeroBlurWindow.Blur == nil)

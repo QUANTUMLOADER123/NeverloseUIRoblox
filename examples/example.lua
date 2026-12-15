@@ -18,7 +18,8 @@ local Window = Library:CreateWindow({
     BlurIntensity = 1,
     Keybind = Enum.KeyCode.RightShift,
 })
--- Click the profile control in the header to save/load presets in this session.
+-- Right-click any flagged control to add a Toggle/Hold binding for its value.
+-- Click the profile control to save/load presets. File storage depends on executor support.
 -- Optional executor file persistence (only call when desired):
 -- Window:SavePresetFile("MyPreset")
 -- Window:LoadPresetFile("MyPreset")
@@ -29,7 +30,7 @@ end
 -- This page mirrors the layout of the provided Rage screenshot.
 local Rage = Window:CreateTab({ Name = "Rage", Icon = "crosshair", Category = "AIMBOT" })
 local Main = Rage:CreateSection({ Name = "Main", Side = "Left" })
-Main:Toggle({ Name = "Enabled", Flag = "rage_enabled", Default = true, Callback = changed("Enabled") })
+Main:Toggle({ Name = "Enabled", Flag = "rage_enabled", Default = true, Description = "Enable or disable this setting.", Callback = changed("Enabled") })
 Main:Toggle({ Name = "Silent Aim", Flag = "silent_aim", Default = true, Callback = changed("Silent Aim") })
 Main:Toggle({ Name = "Automatic Fire", Flag = "automatic_fire", Default = true, Callback = changed("Automatic Fire") })
 Main:Toggle({ Name = "Aim Through Walls", Flag = "through_walls", Default = false, Callback = changed("Aim Through Walls") })
