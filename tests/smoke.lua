@@ -248,6 +248,7 @@ assert(shadow:FindFirstChildOfClass("UIScale").Scale == 1)
 end
 local contentSurface = window.Root:FindFirstChild("ContentSurface")
 assert(contentSurface and math.abs(contentSurface.BackgroundTransparency - (1 - 0.63 * 0.7) * 0.5) < 0.0001)
+assert(contentSurface:FindFirstChildOfClass("UIStroke").Transparency == 0.765)
 assert(window.Root.BackgroundColor3.R == 5/255 and window.Root.BackgroundTransparency == 0.07)
 do
     local saveIcon, profileArrow
@@ -300,7 +301,7 @@ parent._navIcon.ImageColor3 = glyphTint; assert(glyphPixel.BackgroundColor3 == g
 parent._navIcon.ImageTransparency = 1; assert(glyphPixel.BackgroundTransparency == 1)
 parent._navIcon.ImageTransparency = 0.4
 local later = window:CreateTab({ Name = "Later" })
-assert(later._navText.TextTransparency == 0.2 and later._navIcon.ImageTransparency == 0.2)
+assert(later._navText.TextTransparency == 0.4 and later._navIcon.ImageTransparency == 0.4)
 assert(tab._button.BackgroundTransparency == 0.32)
 local nested = parent:CreateSubTab({ Name = "Players", Icon = "user" })
 local nested2 = parent:CreateSubTab({ Name = "World", Icon = "globe" })
@@ -449,7 +450,7 @@ local playerCaption, playerMark
 for _, child in ipairs(playerOption:GetChildren()) do
     if child:IsA("TextLabel") then playerCaption = child elseif child:IsA("ImageLabel") then playerMark = child end
 end
-assert(playerCaption.TextSize == 15 and playerCaption.FontFace.Weight == Enum.FontWeight.Medium and playerCaption.Position.X.Offset == 12 and not playerMark.Visible)
+assert(playerCaption.TextSize == 15 and playerCaption.FontFace.Weight == Enum.FontWeight.Medium and playerCaption.Position.X.Offset == 12 and playerMark == nil)
 window._closePopup()
 playerSection:MultiDropdown({ Name = "Flags", Items = { "Visible", "Hidden" } })
 local multiPlayerRow = playerSection._entries[#playerSection._entries].object
@@ -475,6 +476,7 @@ for _, child in ipairs(section._wrapper:GetChildren()) do
     if child:IsA("Frame") then panel = child end
 end
 assert(panel and panel.BackgroundTransparency == 0.147)
+assert(panel:FindFirstChildOfClass("UIStroke").Transparency == 0.765)
 local panelPadding, panelLayout = panel:FindFirstChildOfClass("UIPadding"), panel:FindFirstChildOfClass("UIListLayout")
 assert(panelPadding.PaddingTop.Offset == 7 and panelPadding.PaddingBottom.Offset == 7 and panelPadding.PaddingLeft.Offset == 14)
 assert(panelLayout.Padding.Offset == 15)
@@ -516,6 +518,7 @@ assert(math.abs(trigger.BackgroundTransparency - (1 - 0.470588267) * 0.5) < 0.00
 trigger.AbsolutePosition = { X = 300, Y = 100 }; trigger.AbsoluteSize = { X = 134, Y = 24 }
 assert(section._entries[1].object.Size.Y.Offset == 24)
 assert(not section._entries[1].separator.Visible and section._entries[2].separator.Visible)
+assert(section._entries[2].separator.BackgroundTransparency == 0.53)
 local controlLabel
 for _, child in ipairs(section._entries[1].object:GetChildren()) do if child:IsA("TextLabel") then controlLabel = child end end
 assert(controlLabel and controlLabel.TextSize == 15 and controlLabel.FontFace.Weight == Enum.FontWeight.Medium)
@@ -532,7 +535,17 @@ for _, child in ipairs(options) do if child:IsA("ScrollingFrame") then scroll = 
 assert(scroll)
 local firstOption
 for _, child in ipairs(scroll._children) do if child:IsA("TextButton") then firstOption = child; break end end
-assert(firstOption); firstOption.MouseButton1Click:Fire()
+assert(firstOption)
+do
+local firstCaption, firstMark
+for _, child in ipairs(firstOption:GetChildren()) do
+    if child:IsA("TextLabel") then firstCaption = child elseif child:IsA("ImageLabel") then firstMark = child end
+end
+assert(firstCaption and firstCaption.Position.X.Offset == 12 and firstMark == nil)
+assert(firstOption:FindFirstChildOfClass("UICorner").CornerRadius.Offset == 5)
+assert(popup.frame:FindFirstChildOfClass("UICorner").CornerRadius.Offset == 8)
+end
+firstOption.MouseButton1Click:Fire()
 assert(dropdown:Get() == "A" and window._popup == nil and popup.frame._destroyed)
 -- At the bottom edge, the popup flips above instead of leaving the screen.
 trigger.AbsolutePosition = { X = 300, Y = 570 }
@@ -685,6 +698,17 @@ for _, child in ipairs(window._popup.frame:GetChildren()) do if child:IsA("Scrol
 local multiOptions = {}
 for _, child in ipairs(multiScroll:GetChildren()) do if child.Name == "DropdownOption" then table.insert(multiOptions, child) end end
 assert(#multiOptions == 3)
+do
+local headCaption, headMark, chestCaption, chestMark
+for _, child in ipairs(multiOptions[1]:GetChildren()) do
+    if child:IsA("TextLabel") then headCaption = child elseif child:IsA("ImageLabel") then headMark = child end
+end
+for _, child in ipairs(multiOptions[2]:GetChildren()) do
+    if child:IsA("TextLabel") then chestCaption = child elseif child:IsA("ImageLabel") then chestMark = child end
+end
+assert(headCaption.Position.X.Offset == 34 and chestCaption.Position.X.Offset == 34)
+assert(headMark and headMark.Visible and chestMark and not chestMark.Visible)
+end
 multiOptions[1].MouseButton1Click:Fire(); assert(window._popup and #multi:Get() == 1 and multi:Get()[1] == "Legs")
 multiOptions[2].MouseButton1Click:Fire(); assert(window._popup and #multi:Get() == 2 and multi:Get()[1] == "Chest")
 multiButton.MouseButton1Click:Fire(); assert(not window._popup)
@@ -738,6 +762,7 @@ input.InputEnded:Fire(press)
 local keyRow = section._entries[#section._entries].object
 local modeButton = keyRow:FindFirstChild("KeybindMode"); modeButton.MouseButton1Click:Fire()
 assert(window._popup.frame.Name == "KeybindModePopup")
+assert(window._popup.frame:FindFirstChildOfClass("UICorner").CornerRadius.Offset == 8)
 local holdChoice
 for _, child in ipairs(window._popup.frame:GetChildren()) do if child.Name == "KeybindModeOption" and child.Text == "Hold" then holdChoice = child end end
 assert(holdChoice); holdChoice.MouseButton1Click:Fire()

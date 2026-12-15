@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "4.1.7", Flags = {} }
+local Library = { Version = "4.1.8", Flags = {} }
 -- Port of the unit-scale geometry in menu_core.h and players_ui.h. Roblox
 -- UIScale scales this coordinate system as a whole. Font metrics are from
 -- the supplied NotoSans-Regular.ttf at 13px/10px (FreeType: 18px/14px).
@@ -99,6 +99,8 @@ local function create(class, properties, parent)
     return object
 end
 local function corner(object, radius)
+    local existing = object:FindFirstChildOfClass("UICorner")
+    if existing then existing.CornerRadius = UDim.new(0, radius or 4); return existing end
     return create("UICorner", { CornerRadius = UDim.new(0, radius or 4) }, object)
 end
 local function stroke(object, color)
@@ -1028,7 +1030,7 @@ function Library:CreateWindow(options)
         Size = UDim2.new(1, -reference.sidebar, 1, 0), BackgroundColor3 = Color3.fromRGB(15, 15, 20),
         BackgroundTransparency = (1 - 0.63 * 0.7) * 0.5, BorderSizePixel = 0 }, root)
     corner(contentSurface, 16)
-    local contentOutline = stroke(contentSurface, Color3.fromRGB(60, 60, 60)); contentOutline.Transparency = 0.3825
+    local contentOutline = stroke(contentSurface, Color3.fromRGB(60, 60, 60)); contentOutline.Transparency = 0.765
     local sidebar = create("Frame", { Name = "Sidebar", Size = UDim2.new(0, 170, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0 }, root)
     local logo = create("Frame", { Name = "Logo", Position = UDim2.fromOffset(15, 10), Size = UDim2.fromOffset(35, 35), BackgroundColor3 = Color3.fromRGB(7, 17, 31), BorderSizePixel = 0 }, sidebar)
     corner(logo, 8)
@@ -1041,7 +1043,7 @@ function Library:CreateWindow(options)
     local subbrand = label(sidebar, options.Subtitle or "Fling Things and People", UDim2.new(1, -67, 0, 14), theme.dim)
     subbrand.Name = "Subtitle"
     subbrand.Position = UDim2.fromOffset(60, 32); subbrand.Size = UDim2.new(1, -65, 0, 11); subbrand.FontFace = mediumFont; subbrand.TextSize = fontPixels(8, "medium")
-    subbrand.TextColor3 = Color3.fromRGB(115, 115, 125); subbrand.TextTransparency = (1 - 0.785) * 0.5
+    subbrand.TextColor3 = Color3.fromRGB(115, 115, 125); subbrand.TextTransparency = 1 - 0.785
     create("Frame", { Position = UDim2.fromOffset(10, 55), Size = UDim2.new(1, -20, 0, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, sidebar)
     local nav = create("ScrollingFrame", { Position = UDim2.fromOffset(10, 66), Size = UDim2.new(1, -20, 1, -131),
         BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 2, ScrollBarImageColor3 = theme.dim, CanvasSize = UDim2.new() }, sidebar)
@@ -1074,9 +1076,9 @@ function Library:CreateWindow(options)
     local header = create("Frame", { Position = UDim2.fromOffset(170, 0), Size = UDim2.new(1, -170, 0, 55), BackgroundTransparency = 1, Active = true }, root)
     local profile = create("Frame", { Name = "ProfileControl", Position = UDim2.fromOffset(11, 13), Size = UDim2.fromOffset(142, 30), BackgroundTransparency = 1, BorderSizePixel = 0 }, header)
     corner(profile, 6)
-    local profileStroke = stroke(profile, Color3.fromRGB(60, 60, 60)); profileStroke.Transparency = 0.3825
+    local profileStroke = stroke(profile, Color3.fromRGB(60, 60, 60)); profileStroke.Transparency = 0.765
     local saveIcon = icon(profile, "save", UDim2.fromOffset(14, 14), theme.text); saveIcon.Name = "ProfileSaveIcon"; saveIcon.Position = UDim2.new(0, 10.5, 0.5, -7)
-    create("Frame", { Name = "ProfileDivider", Position = UDim2.fromOffset(35, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = Color3.fromRGB(60, 60, 60), BackgroundTransparency = 0.3825, BorderSizePixel = 0 }, profile)
+    create("Frame", { Name = "ProfileDivider", Position = UDim2.fromOffset(35, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = Color3.fromRGB(60, 60, 60), BackgroundTransparency = 0.765, BorderSizePixel = 0 }, profile)
     local profileText = label(profile, options.Profile or "Default", UDim2.new(1, -79, 1, 0), theme.text)
     profileText.Name = "ProfileName"; profileText.Position = UDim2.fromOffset(47, 0); profileText.TextSize = fontPixels(13); profileText.FontFace = mediumFont
     local profileArrow = icon(profile, "chevron-down", UDim2.fromOffset(13, 13), theme.text); profileArrow.Name = "ProfileArrow"; profileArrow.Position = UDim2.new(1, -24.5, 0.5, -6.5)
@@ -1174,7 +1176,7 @@ function Library:CreateWindow(options)
         local popup = { anchor = profileButton, width = 225 * unit, height = 82 * unit + listHeight, connections = {} }
         popup.frame = create("Frame", { Name = "ProfilePopup", Size = UDim2.fromOffset(popup.width, popup.height),
             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.04, BorderSizePixel = 0 }, popupLayer)
-        corner(popup.frame, 15 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.3825
+        corner(popup.frame, 15 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
         window._popup = popup
         local function track(signal, fn) table.insert(popup.connections, signal:Connect(fn)) end
         track(profileButton:GetPropertyChangedSignal("AbsolutePosition"), function() updatePopupPosition(popup) end)
@@ -1324,7 +1326,7 @@ function Library:CreateWindow(options)
         popup.frame = create("Frame", { Name = "ColorPickerPopup", Size = UDim2.fromOffset(popup.width, popup.height),
             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.09, BorderSizePixel = 0 }, popupLayer)
         corner(popup.frame, 15 * unit)
-        local outline = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); outline.Transparency = 0.3825
+        local outline = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); outline.Transparency = 0.765
         window._popup = popup
         local function track(signal, fn) table.insert(popup.connections, signal:Connect(fn)) end
         local function offset(x, y) return UDim2.fromOffset(x * unit, y * unit) end
@@ -1576,7 +1578,7 @@ function Library:CreateWindow(options)
             local frame = create("CanvasGroup", { Name = "DescriptionTooltip", Size = UDim2.fromOffset(width, height),
                 BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.04,
                 GroupTransparency = 1, BorderSizePixel = 0 }, popupLayer)
-            corner(frame, 10 * unit); local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.3825
+            corner(frame, 10 * unit); local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
             local heading = label(frame, title, UDim2.new(1, -20 * unit, 0, reference.fontHeight * unit), theme.text)
             heading.Position = UDim2.fromOffset(10 * unit, 10 * unit); heading.FontFace = semiboldFont; heading.TextSize = 13 * unit
             local body = label(frame, description, UDim2.new(1, -20 * unit, 0, reference.fontHeight * lines * unit), theme.muted)
@@ -1608,7 +1610,7 @@ function Library:CreateWindow(options)
             placement = "below", gap = 5 * unit, kind = "BindingEditor", connections = {} }
         popup.frame = create("Frame", { Name = "BindingEditor", Size = UDim2.fromOffset(popup.width, popup.height),
             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.04, BorderSizePixel = 0 }, popupLayer)
-        corner(popup.frame, 15 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.3825
+        corner(popup.frame, 15 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
         self._popup = popup
         popup.cleanup = function()
             if window._capturingBinding then window._capturingBinding = nil; window._capturingKey = false end
@@ -1763,9 +1765,9 @@ function Library:CreateWindow(options)
         end
         local navIcon = icon(navButton, requestedIcon, UDim2.fromOffset(15, 15), theme.text)
         navIcon.Name = "NavigationIcon"
-        navIcon.Position = UDim2.new(0, 10, 0.5, -7.5); navIcon.ImageTransparency = 0.2
+        navIcon.Position = UDim2.new(0, 10, 0.5, -7.5); navIcon.ImageTransparency = 0.4
         local navText = label(navButton, tab.Name, UDim2.new(1, -43, 1, 0), theme.text)
-        navText.Position = UDim2.fromOffset(35, 0); navText.TextSize = fontPixels(13, "semibold"); navText.FontFace = semiboldFont; navText.TextTransparency = 0.2
+        navText.Position = UDim2.fromOffset(35, 0); navText.TextSize = fontPixels(13, "semibold"); navText.FontFace = semiboldFont; navText.TextTransparency = 0.4
         if parentTab and not parentTab._expanded then navText.TextTransparency = 1; navIcon.ImageTransparency = 1 end
         local page = create("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false,
             BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = theme.dim, CanvasSize = UDim2.new() }, pages)
@@ -1807,7 +1809,7 @@ function Library:CreateWindow(options)
                         updateNav()
                     end
                 end)
-                local opacity = expanded and (targetChild == window._selectedTab and 0 or 0.2) or 1
+                local opacity = expanded and (targetChild == window._selectedTab and 0 or 0.4) or 1
                 TweenService:Create(targetChild._navText, info, { TextTransparency = opacity }):Play()
                 TweenService:Create(targetChild._navIcon, info, { ImageTransparency = opacity }):Play()
                 motion:Play()
@@ -1824,7 +1826,7 @@ function Library:CreateWindow(options)
                 local selected = other == self
                 local info = TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
                 TweenService:Create(other._button, info, { BackgroundTransparency = selected and 0.32 or 1 }):Play()
-                local opacity = (other._parent and not other._parent._expanded) and 1 or (selected and 0 or 0.2)
+                local opacity = (other._parent and not other._parent._expanded) and 1 or (selected and 0 or 0.4)
                 TweenService:Create(other._navText, info, { TextColor3 = selected and Color3.fromRGB(242, 242, 242) or theme.text, TextTransparency = opacity }):Play()
                 TweenService:Create(other._navIcon, info, { ImageColor3 = selected and accent or theme.text, ImageTransparency = opacity }):Play()
             end
@@ -1939,7 +1941,7 @@ function Library:CreateWindow(options)
                 status.Visible = false; details.Visible = false
                 local box = create("Frame", { Name = "ESPBox", Position = UDim2.fromOffset(reference.preview.boxX - reference.preview.x, reference.preview.boxY - reference.preview.toolbarY),
                     Size = UDim2.new(0, reference.preview.boxWidth, 1, reference.preview.boxHeight - 474), BackgroundTransparency = 1, BorderSizePixel = 0 }, holder)
-                local outline = stroke(box, Color3.fromRGB(225, 225, 225)); outline.Transparency = 0.06
+                local outline = stroke(box, Color3.fromRGB(225, 225, 225)); outline.Transparency = 0.12
                 local health = create("Frame", { Name = "HealthBar", Position = UDim2.new(0, -5, 0, 0),
                     Size = UDim2.new(0, 2, 1, 0), BackgroundColor3 = Color3.fromRGB(15, 15, 15), BorderSizePixel = 0 }, box)
                 create("Frame", { Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromScale(1, 0.5), BackgroundColor3 = Color3.fromRGB(232, 140, 92), BorderSizePixel = 0 }, health)
@@ -2143,7 +2145,7 @@ function Library:CreateWindow(options)
             sectionTitle.TextSize = fontPixels(10); sectionTitle.TextColor3 = Color3.fromRGB(92, 94, 102); padding(sectionTitle, 0, 0, 5, reference.padding)
             local panel = create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
                 BackgroundColor3 = Color3.fromRGB(21, 21, 29), BackgroundTransparency = 0.147, BorderSizePixel = 0 }, wrapper)
-            corner(panel, 15); local panelStroke = stroke(panel, Color3.fromRGB(60, 60, 60)); panelStroke.Transparency = 0.3825
+            corner(panel, 15); local panelStroke = stroke(panel, Color3.fromRGB(60, 60, 60)); panelStroke.Transparency = 0.765
             padding(panel, 7, reference.padding, 7, reference.padding); list(panel, reference.rowGap)
             local function register(object, name, flag, description)
                 local entry = { object = object, name = tostring(name or ""), userVisible = true,
@@ -2167,7 +2169,7 @@ function Library:CreateWindow(options)
             local function row(parent, height)
                 local object = create("Frame", { Size = UDim2.new(1, 0, 0, height or reference.rowHeight), BackgroundTransparency = 1 }, parent or panel)
                 create("Frame", { Name = "RowSeparator", Position = UDim2.fromOffset(0, -8), Size = UDim2.new(1, 0, 0, 1),
-                    BackgroundColor3 = Color3.fromRGB(36, 38, 46), BackgroundTransparency = 0.265,
+                    BackgroundColor3 = Color3.fromRGB(36, 38, 46), BackgroundTransparency = 0.53,
                     BorderSizePixel = 0, Visible = false }, object)
                 return object
             end
@@ -2408,7 +2410,7 @@ function Library:CreateWindow(options)
                 label(container, opts.Name or "Dropdown", UDim2.new(1, labelWidth, 1, 0))
                 local selectButton = button(container, "", UDim2.fromOffset(reference.selectWidth, reference.rowHeight), theme.control)
                 selectButton.Name = "DropdownButton"; selectButton.BackgroundTransparency = (1 - 0.470588267) * 0.5
-                local selectStroke = stroke(selectButton, Color3.fromRGB(60, 60, 60)); selectStroke.Transparency = 0.40; selectStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                local selectStroke = stroke(selectButton, Color3.fromRGB(60, 60, 60)); selectStroke.Transparency = 0.80; selectStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
                 selectButton.Position = UDim2.new(1, -reference.selectWidth, 0.5, -reference.rowHeight / 2)
                 local selectedLabel = label(selectButton, "", UDim2.new(1, -26, 1, 0), theme.muted)
                 selectedLabel.Position = UDim2.fromOffset(6, 0); selectedLabel.TextSize = fontPixels(13); selectedLabel.TextColor3 = Color3.fromRGB(189, 189, 194)
@@ -2489,7 +2491,7 @@ function Library:CreateWindow(options)
                     local markWidth = 23
                     local width = playersStyle and selectButton.AbsoluteSize.X or 140 * uiScale
                     for _, value in ipairs(items) do
-                        local extra = 38 + ((not playersStyle or multi) and markWidth or 0)
+                        local extra = 38 + (multi and markWidth or 0)
                         width = math.max(width, (referenceTextWidth(value) + extra) * uiScale)
                     end
                     width = math.min(width, math.max(1, popupLayer.AbsoluteSize.X - 12 * uiScale))
@@ -2500,7 +2502,7 @@ function Library:CreateWindow(options)
                     local frame = create("Frame", { Name = "DropdownPopup", Size = UDim2.fromOffset(width, height),
                         BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.09,
                         BorderSizePixel = 0, ClipsDescendants = true }, popupLayer)
-                    corner(frame, 15 * uiScale); local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.3825
+                    corner(frame, 8 * uiScale); local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
                     local scroll = create("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
                         BorderSizePixel = 0, ScrollBarThickness = 2, ScrollBarImageColor3 = theme.muted,
                         CanvasSize = UDim2.fromOffset(0, fullHeight) }, frame)
@@ -2517,10 +2519,15 @@ function Library:CreateWindow(options)
                     for _, value in ipairs(items) do
                         local option = button(scroll, "", UDim2.new(1, 0, 0, rowHeight), theme.control)
                         option.Name = "DropdownOption"; option.BackgroundTransparency = 1
-                        corner(option, 15 * uiScale / 1.6)
-                        local mark = icon(option, "check", UDim2.fromOffset(13 * uiScale, 13 * uiScale), theme.text)
-                        mark.Position = UDim2.new(0, 12 * uiScale, 0.5, -6.5 * uiScale)
-                        local captionX = playersStyle and (multi and 34 or 12) or (12 + markWidth)
+                        corner(option, 5 * uiScale)
+                        local mark
+                        if multi then
+                            mark = icon(option, "check", UDim2.fromOffset(13 * uiScale, 13 * uiScale), theme.text)
+                            mark.Position = UDim2.new(0, 12 * uiScale, 0.5, -6.5 * uiScale)
+                        end
+                        -- Single rows have no checkmark column (players_ui
+                        -- reference); multi rows keep the 34px check column.
+                        local captionX = multi and 34 or 12
                         local caption = label(option, tostring(value), UDim2.new(1, -(captionX + 12) * uiScale, 1, 0), theme.muted)
                         caption.Position = UDim2.fromOffset(captionX * uiScale, 0); caption.TextSize = fontPixels(13) * uiScale
                         table.insert(choices, { value = value, mark = mark, caption = caption })
@@ -2540,7 +2547,7 @@ function Library:CreateWindow(options)
                         local value = item:Get()
                         for _, choice in ipairs(choices) do
                             local selected = multi and table.find(value, choice.value) ~= nil or (not multi and value == choice.value)
-                            choice.mark.Visible = selected and (not playersStyle or multi)
+                            if choice.mark then choice.mark.Visible = selected end
                             choice.caption.TextColor3 = selected and theme.text or theme.muted
                         end
                     end
@@ -2671,7 +2678,7 @@ function Library:CreateWindow(options)
                             placement = "below", gap = 5 * unit, connections = {} }
                         popup.frame = create("Frame", { Name = "KeybindModePopup", Size = UDim2.fromOffset(popup.width, popup.height),
                             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.09, BorderSizePixel = 0 }, popupLayer)
-                        corner(popup.frame, 15 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.3825
+                        corner(popup.frame, 8 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
                         window._popup = popup
                         local function track(signal, fn) table.insert(popup.connections, signal:Connect(fn)) end
                         track(modeButton:GetPropertyChangedSignal("AbsolutePosition"), function() updatePopupPosition(popup) end)
