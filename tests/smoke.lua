@@ -220,14 +220,18 @@ assert(window.Root.Size.X.Offset == 800 and window.Root.Size.Y.Offset == 613)
 do
 local shadow = window._shadow
 assert(shadow and shadow.Parent == window.Gui and shadow.BackgroundTransparency == 1)
-local shadowRings = 0
+local shadowRings, innerRings = 0, 0
 for _, child in ipairs(shadow:GetChildren()) do
     if child.Name == "ShadowRing" then
         shadowRings = shadowRings + 1
         assert(child.BackgroundTransparency == 1 and child:FindFirstChildOfClass("UIStroke"))
+    elseif child.Name == "ShadowInnerRing" then
+        innerRings = innerRings + 1
+        assert(child.Position.X.Offset >= 0 and child.Size.X.Offset <= 0)
+        assert(child:FindFirstChildOfClass("UIStroke"))
     end
 end
-assert(shadowRings == 5)
+assert(shadowRings == 5 and innerRings == 4)
 local firstRing = shadow:FindFirstChild("ShadowRing")
 assert(firstRing:FindFirstChildOfClass("UIStroke").Transparency > 0.85)
 local originalPosition = window.Root.Position
@@ -253,6 +257,21 @@ do
     end
     assert(saveIcon and saveIcon.Position.Y.Scale == 0.5 and saveIcon.Position.Y.Offset == -7)
     assert(profileArrow and profileArrow.Position.Y.Scale == 0.5 and profileArrow.Position.Y.Offset == -6.5)
+    local profile = saveIcon.Parent
+    assert(profile.Name == "ProfileControl" and profile.Position.X.Offset == 11 and profile.Position.Y.Offset == 13)
+    assert(profile.Size.X.Offset == 128 and profile.Size.Y.Offset == 30)
+    assert(profile:FindFirstChild("ProfileDivider").Position.X.Offset == 35)
+    local quickSave, selector = profile:FindFirstChild("QuickSavePreset"), profile:FindFirstChild("ProfileButton")
+    assert(quickSave.Size.X.Offset == 35 and selector.Position.X.Offset == 35 and selector.Size.X.Offset == -35)
+    window:SetProfile("Unnamed"); assert(profile.Size.X.Offset == 142)
+    window:SetProfile(string.rep("W", 64)); assert(profile.Size.X.Offset == 265)
+    local scope = profile.Parent:FindFirstChild("ProfileScope")
+    assert(scope.Position.X.Offset >= profile.Position.X.Offset + profile.Size.X.Offset)
+    window:SetProfile("Default"); assert(profile.Size.X.Offset == 128)
+    quickSave.MouseButton1Click:Fire(); assert(window._presets.Default and not window._popup)
+    assert(window:DeletePreset("Default"))
+    quickSave.MouseEnter:Fire(); assert(quickSave.BackgroundTransparency == 0.9)
+    quickSave.MouseLeave:Fire(); assert(quickSave.BackgroundTransparency == 1)
 end
 local tab = window:CreateTab({ Name = "Main", Category = "GENERAL" })
 assert(tab._navIcon:IsA("ImageLabel") and tab._navIcon.Image:find("rbxassetid://", 1, true))
@@ -680,6 +699,14 @@ assert(not window:ImportConfig(invalidMulti))
 assert(window:SavePreset("A") and window:SavePreset("B")); assert(table.concat(window:ListPresets(), ",") == "A,B")
 slider:Set(0, true); assert(window:LoadPreset("A", true) and slider:Get() == before)
 assert(window:DeletePreset("B") and not window:DeletePreset("B"))
+do
+    local quickSave
+    for _, object in ipairs(instances) do if object.Name == "QuickSavePreset" and not object._destroyed then quickSave = object end end
+    assert(quickSave)
+    slider:Set(0, true); quickSave.MouseButton1Click:Fire()
+    assert(not window._popup and window:LoadPreset("A", true) and slider:Get() == 0)
+    slider:Set(before, true); quickSave.MouseButton1Click:Fire()
+end
 local profileButton
 for _, object in ipairs(instances) do if object.Name == "ProfileButton" and not object._destroyed then profileButton = object end end
 assert(profileButton); profileButton.MouseButton1Click:Fire(); assert(window._popup and window._popup.frame.Name == "ProfilePopup")

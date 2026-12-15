@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "4.1.5", Flags = {} }
+local Library = { Version = "4.1.6", Flags = {} }
 -- Port of the unit-scale geometry in menu_core.h and players_ui.h. Roblox
 -- UIScale scales this coordinate system as a whole. Font metrics are from
 -- the supplied NotoSans-Regular.ttf at 13px/10px (FreeType: 18px/14px).
@@ -72,11 +72,13 @@ end
 -- FreeType NotoSans-Regular advances, 13px, from the supplied source font.
 -- Used for the reference dropdown width (the GUI text is still rendered by Roblox).
 local regularAdvances13 = { 3,4,5,8,7,11,10,3,4,4,7,7,3,4,3,5,7,7,7,7,7,7,7,7,7,7,3,3,7,7,7,6,12,8,8,8,9,7,7,9,10,4,4,8,7,12,10,10,8,10,8,7,7,10,8,12,8,7,7,4,5,4,7,6,8,7,8,6,8,7,4,8,8,3,3,7,3,12,8,8,8,8,5,6,5,8,7,10,7,7,6,5,7,5,7 }
-local function referenceTextWidth(text)
+local mediumAdvances13 = { 3,4,6,8,7,11,10,3,4,4,7,7,4,4,4,5,7,7,7,7,7,7,7,7,7,7,4,4,7,7,7,6,12,9,9,8,10,7,7,9,10,5,4,8,7,12,10,10,8,10,8,7,7,10,8,12,8,8,7,4,5,4,7,6,4,7,8,6,8,7,5,8,8,4,4,7,4,12,8,8,8,8,6,6,5,8,7,10,7,7,6,5,7,5,7 }
+local function referenceTextWidth(text, advances)
+    advances = advances or regularAdvances13
     local width = 0
     local ok = pcall(function()
         for _, cp in utf8.codes(tostring(text)) do
-            width = width + (regularAdvances13[cp - 31] or 7)
+            width = width + (advances[cp - 31] or 7)
         end
     end)
     return ok and width or #tostring(text) * 7
@@ -829,20 +831,24 @@ function Library:CreateWindow(options)
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 100 })
     parentGui(gui)
     window.Gui = gui
-    -- Draw exterior-only rounded shadow rings behind the window. A separate
-    -- sibling keeps the translucent window interior from being darkened.
+    -- Rounded shadow rings sit behind the window; a few extend just under
+    -- its translucent edge so the shadow doesn't end in a separate outline.
     local shadow = create("Frame", { Name = "WindowShadow", AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(reference.width, reference.height),
         BackgroundTransparency = 1, BorderSizePixel = 0 }, gui)
-    for i = 1, 5 do
-        local ring = create("Frame", { Name = "ShadowRing", Position = UDim2.fromOffset(-i, -i),
+    for i = -3, 5 do
+        local ring = create("Frame", { Name = i <= 0 and "ShadowInnerRing" or "ShadowRing", Position = UDim2.fromOffset(-i, -i),
             Size = UDim2.new(1, 2 * i, 1, 2 * i), BackgroundTransparency = 1, BorderSizePixel = 0 }, shadow)
         corner(ring, 16 + i)
         local edge = stroke(ring, Color3.fromRGB(0, 0, 0))
         -- Keep the shadow narrow and subtle; the wider, darker bands looked
         -- like an unfocused halo outside the menu against bright backgrounds.
-        local t = i / 6
-        edge.Transparency = 1 - 0.16 * (1 - t * t * (3 - 2 * t))
+        if i <= 0 then
+            edge.Transparency = 1 - 0.32 * (1 - math.abs(i) / 5)
+        else
+            local t = i / 6
+            edge.Transparency = 1 - 0.16 * (1 - t * t * (3 - 2 * t))
+        end
     end
     local shadowScale = create("UIScale", { Scale = 1 }, shadow)
     local root = create("Frame", { Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1064,19 +1070,28 @@ function Library:CreateWindow(options)
     local userArrow = icon(sidebar, "chevron-right", UDim2.fromOffset(14, 14), theme.text)
     userArrow.Position = UDim2.new(1, -23, 1, -34)
 
-    -- Compact profile bar. Search filters controls in every tab.
+    -- Header preset controls from presets_ui.h: 35px save segment plus a
+    -- selector sized from the active name, with a shared outline and divider.
     local header = create("Frame", { Position = UDim2.fromOffset(170, 0), Size = UDim2.new(1, -170, 0, 55), BackgroundTransparency = 1, Active = true }, root)
-    local profile = create("Frame", { Position = UDim2.fromOffset(16, 14), Size = UDim2.fromOffset(125, 32), BackgroundColor3 = theme.background, BorderSizePixel = 0 }, header)
-    corner(profile, 5); profile.BackgroundTransparency = 0.42
-    local profileStroke = stroke(profile); profileStroke.Transparency = 0.72
-    local saveIcon = icon(profile, "save", UDim2.fromOffset(14, 14), theme.text); saveIcon.Name = "ProfileSaveIcon"; saveIcon.Position = UDim2.new(0, 10, 0.5, -7)
-    create("Frame", { Position = UDim2.fromOffset(33, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = theme.border, BackgroundTransparency = 0.5, BorderSizePixel = 0 }, profile)
-    local profileText = label(profile, options.Profile or "Default", UDim2.new(1, -68, 1, 0), theme.text)
-    profileText.Position = UDim2.fromOffset(43, 0); profileText.TextSize = fontPixels(13)
-    local profileArrow = icon(profile, "chevron-down", UDim2.fromOffset(13, 13), theme.muted); profileArrow.Name = "ProfileArrow"; profileArrow.Position = UDim2.new(1, -20, 0.5, -6.5)
-    local scope = create("Frame", { Position = UDim2.fromOffset(199, 14), Size = UDim2.fromOffset(78, 32), BackgroundColor3 = theme.background, BorderSizePixel = 0 }, header)
+    local profile = create("Frame", { Name = "ProfileControl", Position = UDim2.fromOffset(11, 13), Size = UDim2.fromOffset(142, 30), BackgroundTransparency = 1, BorderSizePixel = 0 }, header)
+    corner(profile, 6)
+    local profileStroke = stroke(profile, Color3.fromRGB(60, 60, 60)); profileStroke.Transparency = 0.765
+    local saveIcon = icon(profile, "save", UDim2.fromOffset(14, 14), theme.text); saveIcon.Name = "ProfileSaveIcon"; saveIcon.Position = UDim2.new(0, 10.5, 0.5, -7)
+    create("Frame", { Name = "ProfileDivider", Position = UDim2.fromOffset(35, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = Color3.fromRGB(60, 60, 60), BackgroundTransparency = 0.765, BorderSizePixel = 0 }, profile)
+    local profileText = label(profile, options.Profile or "Default", UDim2.new(1, -79, 1, 0), theme.text)
+    profileText.Name = "ProfileName"; profileText.Position = UDim2.fromOffset(47, 0); profileText.TextSize = fontPixels(13); profileText.FontFace = mediumFont
+    local profileArrow = icon(profile, "chevron-down", UDim2.fromOffset(13, 13), theme.text); profileArrow.Name = "ProfileArrow"; profileArrow.Position = UDim2.new(1, -24.5, 0.5, -6.5)
+    local scope
+    local function updateProfileWidth()
+        local selectorWidth = math.min(230, referenceTextWidth(profileText.Text, mediumAdvances13) + 11 + 36)
+        profile.Size = UDim2.fromOffset(35 + selectorWidth, 30)
+        if scope then scope.Position = UDim2.fromOffset(math.max(199, 11 + 35 + selectorWidth + 12), 14) end
+    end
+    updateProfileWidth()
+    scope = create("Frame", { Position = UDim2.fromOffset(199, 14), Size = UDim2.fromOffset(78, 32), BackgroundColor3 = theme.background, BorderSizePixel = 0 }, header)
     corner(scope, 5); stroke(scope)
-    scope.Visible = options.ShowScope ~= false
+    scope.Name = "ProfileScope"; scope.Visible = options.ShowScope ~= false
+    updateProfileWidth()
     local scopeText = label(scope, options.Scope or "Global", UDim2.new(1, -29, 1, 0), theme.muted)
     scopeText.Position = UDim2.fromOffset(10, 0); scopeText.TextSize = fontPixels(13)
     local scopeArrow = icon(scope, "chevron-down", UDim2.fromOffset(12, 12), theme.muted); scopeArrow.Position = UDim2.new(1, -19, 0.5, -6)
@@ -1136,9 +1151,22 @@ function Library:CreateWindow(options)
         if blur then blur:Destroy() end
         gui:Destroy()
     end
-    function window:SetProfile(name) profileText.Text = tostring(name or "Default") end
-    local profileButton = button(profile, "", UDim2.fromScale(1, 1), theme.background)
-    profileButton.Name = "ProfileButton"; profileButton.BackgroundTransparency = 1
+    function window:SetProfile(name)
+        profileText.Text = tostring(name or "Default")
+        updateProfileWidth()
+    end
+    local saveProfile = button(profile, "", UDim2.fromOffset(35, 30), Color3.fromRGB(77, 77, 87))
+    saveProfile.Name = "QuickSavePreset"; saveProfile.BackgroundTransparency = 1
+    local profileButton = button(profile, "", UDim2.new(1, -35, 1, 0), Color3.fromRGB(77, 77, 87))
+    profileButton.Name = "ProfileButton"; profileButton.Position = UDim2.fromOffset(35, 0); profileButton.BackgroundTransparency = 1
+    for _, segment in ipairs({ saveProfile, profileButton }) do
+        bind(window, segment.MouseEnter, function()
+            TweenService:Create(segment, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 0.9 }):Play()
+        end)
+        bind(window, segment.MouseLeave, function()
+            TweenService:Create(segment, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+        end)
+    end
     local function openProfilePopup()
         if window._popup and window._popup.anchor == profileButton then closePopup(); return end
         closePopup()
@@ -1194,6 +1222,10 @@ function Library:CreateWindow(options)
         TweenService:Create(appear, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
     end
     bind(window, profileButton.MouseButton1Click, openProfilePopup)
+    bind(window, saveProfile.MouseButton1Click, function()
+        local ok, err = window:SavePreset(profileText.Text)
+        if not ok then warn("[Neverlose UI] unable to save preset: " .. tostring(err)) end
+    end)
     bind(window, UserInputService.InputBegan, function(input, processed)
         if window._capturingBinding then
             if input.UserInputType ~= Enum.UserInputType.Keyboard then return end

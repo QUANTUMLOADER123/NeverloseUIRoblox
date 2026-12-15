@@ -19,7 +19,8 @@ local Window = Library:CreateWindow({
     Keybind = Enum.KeyCode.RightShift,
 })
 -- Right-click any flagged control to add a Toggle/Hold binding for its value.
--- Click the profile control to save/load presets. File storage depends on executor support.
+-- Click the preset name to open the list, or the save icon to save the current preset.
+-- File storage depends on executor support.
 -- Optional executor file persistence (only call when desired):
 -- Window:SavePresetFile("MyPreset")
 -- Window:LoadPresetFile("MyPreset")
