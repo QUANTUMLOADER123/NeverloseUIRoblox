@@ -60,7 +60,7 @@ NumberSequence = { new = function(...) return { ... } end }
 Font = { new = function(id, weight) return { Family = id, Weight = weight } end,
     fromEnum = function(font) return { Family = font } end }
 local delayed = {}
-task = { defer = function(fn) fn() end, delay = function(_, fn) table.insert(delayed, fn) end }
+task = { defer = function(fn) fn() end, spawn = function(fn) fn() end, delay = function(_, fn) table.insert(delayed, fn) end }
 local function flushDelayed()
     local pending = delayed; delayed = {}
     for _, fn in ipairs(pending) do fn() end
@@ -247,8 +247,8 @@ camera.ViewportSize = { X = 1920, Y = 1080 }
 assert(shadow:FindFirstChildOfClass("UIScale").Scale == 1)
 end
 local contentSurface = window.Root:FindFirstChild("ContentSurface")
-assert(contentSurface and math.abs(contentSurface.BackgroundTransparency - (1 - 0.63 * 0.7)) < 0.0001)
-assert(window.Root.BackgroundColor3.R == 5/255 and window.Root.BackgroundTransparency == 0.14)
+assert(contentSurface and math.abs(contentSurface.BackgroundTransparency - (1 - 0.63 * 0.7) * 0.5) < 0.0001)
+assert(window.Root.BackgroundColor3.R == 5/255 and window.Root.BackgroundTransparency == 0.07)
 do
     local saveIcon, profileArrow
     for _, object in ipairs(instances) do
@@ -270,7 +270,7 @@ do
     window:SetProfile("Default"); assert(profile.Size.X.Offset == 128)
     quickSave.MouseButton1Click:Fire(); assert(window._presets.Default and not window._popup)
     assert(window:DeletePreset("Default"))
-    quickSave.MouseEnter:Fire(); assert(quickSave.BackgroundTransparency == 0.9)
+    quickSave.MouseEnter:Fire(); assert(quickSave.BackgroundTransparency == 0.45)
     quickSave.MouseLeave:Fire(); assert(quickSave.BackgroundTransparency == 1)
 end
 local tab = window:CreateTab({ Name = "Main", Category = "GENERAL" })
@@ -300,6 +300,8 @@ parent._navIcon.ImageColor3 = glyphTint; assert(glyphPixel.BackgroundColor3 == g
 parent._navIcon.ImageTransparency = 1; assert(glyphPixel.BackgroundTransparency == 1)
 parent._navIcon.ImageTransparency = 0.4
 local later = window:CreateTab({ Name = "Later" })
+assert(later._navText.TextTransparency == 0.2 and later._navIcon.ImageTransparency == 0.2)
+assert(tab._button.BackgroundTransparency == 0.32)
 local nested = parent:CreateSubTab({ Name = "Players", Icon = "user" })
 local nested2 = parent:CreateSubTab({ Name = "World", Icon = "globe" })
 assert(not nested._navSlot.Visible and nested._navSlot.LayoutOrder > parent._navSlot.LayoutOrder)
@@ -339,6 +341,67 @@ assert(preview.Viewport.CurrentCamera.CFrame ~= nil)
 preview:SetModel(nil); assert(modelClone._destroyed and preview._model == nil)
 preview:SetName("Other"); preview:SetStatus("75 HP"); preview:SetDetails("VISIBLE")
 preview:Destroy(); preview:Destroy(); assert(preview.Frame._destroyed and not preview:SetModel(source))
+-- Animation is local to the clone. Prefer the first equipped emote, fall back
+-- to the avatar idle on load failure, and cancel work on stale previews.
+do
+    local animatedPreview = nested:CreatePreview({})
+    local animSource = Instance.new("Model")
+    local sourceHumanoid = Instance.new("Humanoid"); sourceHumanoid.Parent = animSource
+    local description = { IdleAnimation = 87654 }
+    function description:GetEquippedEmotes() return { { Name = "Later", Slot = 4 }, { Name = "First", Slot = 1 } } end
+    function description:GetEmotes() return { First = { 12345 }, Later = { 45678 } } end
+    function description:Destroy() self.destroyed = true end
+    sourceHumanoid.GetAppliedDescription = function() return description end
+    local root, moving, lastTrack, ids, failEmote
+    ids = {}
+    function methods:LoadAnimation(animation)
+        table.insert(ids, animation.AnimationId)
+        if failEmote and animation.AnimationId == "rbxassetid://12345" then error("not available") end
+        local track = {}
+        function track:Play() self.played = true end
+        function track:Stop() self.stopped = true end
+        function track:Destroy() self.destroyed = true end
+        lastTrack = track
+        return track
+    end
+    animSource.Clone = function()
+        local model = Instance.new("Model")
+        root = Instance.new("Part"); root.Name = "HumanoidRootPart"; root.CFrame = CFrame.new(0); root.Parent = model
+        moving = Instance.new("Part"); moving.CFrame = CFrame.new(0)
+        local joint = Instance.new("Motor6D"); joint.Part0 = root; joint.Part1 = moving
+        joint.C0 = CFrame.new(0); joint.C1 = CFrame.new(0)
+        local humanoid = Instance.new("Humanoid"); humanoid.Parent = model
+        model.GetDescendants = function() return { root, moving, joint, humanoid } end
+        model.GetBoundingBox = function() return { Position = Vector3.new(0,0,0) }, Vector3.new(2,5,2) end
+        model.GetPivot = function() return { LookVector = Vector3.new(0,0,-1) } end
+        return model
+    end
+    assert(animatedPreview:SetModel(animSource))
+    assert(ids[1] == "rbxassetid://12345" and lastTrack.played and lastTrack.Looped)
+    assert(root.Anchored and not moving.Anchored and description.destroyed)
+    local oldTrack, oldAnimation = lastTrack, animatedPreview._animation
+    animatedPreview:SetModel(nil)
+    assert(oldTrack.stopped and oldTrack.destroyed and oldAnimation._destroyed)
+    failEmote = true
+    assert(animatedPreview:SetModel(animSource))
+    assert(ids[2] == "rbxassetid://12345" and ids[3] == "rbxassetid://87654")
+    assert(lastTrack.played and lastTrack.Priority == Enum.AnimationPriority.Idle)
+    sourceHumanoid.GetAppliedDescription = function() return nil end
+    local animate = Instance.new("Folder"); animate.Name = "Animate"; animate.Parent = animSource
+    local idleFolder = Instance.new("Folder"); idleFolder.Name = "idle"; idleFolder.Parent = animate
+    local idleClip = Instance.new("Animation"); idleClip.Name = "Animation1"; idleClip.AnimationId = "rbxassetid://98765"; idleClip.Parent = idleFolder
+    assert(animatedPreview:SetModel(animSource) and ids[4] == "rbxassetid://98765" and lastTrack.played)
+    local queue = {}
+    local previousSpawn = task.spawn; task.spawn = function(fn) table.insert(queue, fn) end
+    assert(animatedPreview:SetModel(animSource)); local previousCount = #ids
+    animatedPreview:Destroy(); queue[1]()
+    assert(#ids == previousCount)
+    task.spawn = previousSpawn
+    local stillPreview = nested:CreatePreview({ Animate = false })
+    local count = #ids
+    assert(stillPreview:SetModel(animSource) and #ids == count and root.Anchored and moving.Anchored)
+    stillPreview:Destroy(); methods.LoadAnimation = nil
+end
 local boxedPreview = nested:CreatePreview({ ESPBox = true })
 local espBox = boxedPreview.Frame:FindFirstChild("ESPBox")
 assert(espBox and espBox.Position.X.Offset == 60 and espBox.Position.Y.Offset == 64)
@@ -411,7 +474,7 @@ local panel
 for _, child in ipairs(section._wrapper:GetChildren()) do
     if child:IsA("Frame") then panel = child end
 end
-assert(panel)
+assert(panel and panel.BackgroundTransparency == 0.147)
 local panelPadding, panelLayout = panel:FindFirstChildOfClass("UIPadding"), panel:FindFirstChildOfClass("UIListLayout")
 assert(panelPadding.PaddingTop.Offset == 7 and panelPadding.PaddingBottom.Offset == 7 and panelPadding.PaddingLeft.Offset == 14)
 assert(panelLayout.Padding.Offset == 15)
@@ -449,6 +512,7 @@ local trigger
 for _, object in ipairs(instances) do if object.Name == "DropdownButton" then trigger = object end end
 assert(trigger and trigger.Position.X.Scale == 1 and trigger.Position.X.Offset == -132 and trigger.Size.X.Offset == 132)
 assert(trigger:FindFirstChild("DropdownArrow").Position.Y.Offset == -5.5)
+assert(math.abs(trigger.BackgroundTransparency - (1 - 0.470588267) * 0.5) < 0.000001)
 trigger.AbsolutePosition = { X = 300, Y = 100 }; trigger.AbsoluteSize = { X = 134, Y = 24 }
 assert(section._entries[1].object.Size.Y.Offset == 24)
 assert(not section._entries[1].separator.Visible and section._entries[2].separator.Visible)
@@ -512,34 +576,35 @@ swatch.MouseButton1Click:Fire()
 assert(window._popup and window._popup.frame.Name == "ColorPickerPopup")
 assert(window._popup.frame.Position.X.Offset == 150 and window._popup.frame.Position.Y.Offset == 141)
 local picker = window._popup.frame
-assert(picker.Size.X.Offset == 283 and picker.Size.Y.Offset == 325)
+assert(picker.BackgroundTransparency == 0.09)
+assert(picker.Size.X.Offset == 283 * 0.75 and picker.Size.Y.Offset == 325 * 0.75)
 local sv, hue, opacity = picker:FindFirstChild("SaturationValue"), picker:FindFirstChild("HueBar"), picker:FindFirstChild("OpacityBar")
 local hex, alphaField = picker:FindFirstChild("HexInput"), picker:FindFirstChild("OpacityInput")
-assert(sv and sv.Size.X.Offset == 245 and sv.Size.Y.Offset == 245 and hue.Position.X.Offset == 265 and hue.Position.Y.Offset == 10 and hue.Size.X.Offset == 8 and hue.Size.Y.Offset == 245 and opacity.Position.Y.Offset == 267)
+assert(sv and sv.Size.X.Offset == 245 * 0.75 and sv.Size.Y.Offset == 245 * 0.75 and hue.Position.X.Offset == 265 * 0.75 and hue.Position.Y.Offset == 10 * 0.75 and hue.Size.X.Offset == 8 * 0.75 and hue.Size.Y.Offset == 245 * 0.75 and opacity.Position.Y.Offset == 267 * 0.75)
 assert(sv:FindFirstChild("SVWhite"):FindFirstChildOfClass("UICorner"))
 assert(sv:FindFirstChild("SVBlack"):FindFirstChildOfClass("UICorner"))
 assert(hue.BackgroundColor3.R == 1 and hue.BackgroundColor3.G == 1 and hue.BackgroundColor3.B == 1)
 assert(hue:FindFirstChildOfClass("UIGradient").Rotation == 90)
-assert(picker:FindFirstChild("HueMarker").Position.X.Offset == 269)
-assert(picker:FindFirstChild("SVMarker").Size.X.Offset == 16 and picker:FindFirstChild("HueMarker").Size.X.Offset == 20)
-assert(picker:FindFirstChild("OpacityMarker").Size.X.Offset == 14)
+assert(picker:FindFirstChild("HueMarker").Position.X.Offset == 269 * 0.75)
+assert(picker:FindFirstChild("SVMarker").Size.X.Offset == 16 * 0.75 and picker:FindFirstChild("HueMarker").Size.X.Offset == 20 * 0.75)
+assert(picker:FindFirstChild("OpacityMarker").Size.X.Offset == 14 * 0.75)
 assert(hex.Text == "#6496C8FF" and alphaField.Text == "100%")
 hex.Text = "#FF000080"; hex.FocusLost:Fire()
 assert(tintToggle:GetColor().R == 1 and tintToggle:GetColor().G == 0 and math.abs(tintToggle:GetAlpha() - 128/255) < 0.00001)
 hex.Text = "invalid"; hex.FocusLost:Fire(); assert(hex.Text == "#FF000080")
 alphaField.Text = "25%"; alphaField.FocusLost:Fire(); assert(tintToggle:GetAlpha() == 0.25 and window.Flags.swatch_alpha == 0.25)
-opacity.AbsolutePosition = { X = 100, Y = 300 }; opacity.AbsoluteSize = { X = 245, Y = 8 }
-local mouse = { UserInputType = Enum.UserInputType.MouseButton1, Position = { X = 222.5, Y = 304 } }
+opacity.AbsolutePosition = { X = 100, Y = 300 }; opacity.AbsoluteSize = { X = 245 * 0.75, Y = 8 * 0.75 }
+local mouse = { UserInputType = Enum.UserInputType.MouseButton1, Position = { X = 100 + 245 * 0.75 / 2, Y = 303 } }
 opacity.InputBegan:Fire(mouse); input.InputEnded:Fire(mouse)
 assert(math.abs(tintToggle:GetAlpha() - 0.5) < 0.00001)
 alphaField.Text = "25%"; alphaField.FocusLost:Fire(); assert(alphaEvents > 0 and colorEvents > 0)
-sv.AbsolutePosition = { X = 100, Y = 100 }; sv.AbsoluteSize = { X = 245, Y = 245 }
-local touch = { UserInputType = Enum.UserInputType.Touch, Position = { X = 222.5, Y = 222.5 } }
+sv.AbsolutePosition = { X = 100, Y = 100 }; sv.AbsoluteSize = { X = 245 * 0.75, Y = 245 * 0.75 }
+local touch = { UserInputType = Enum.UserInputType.Touch, Position = { X = 100 + 245 * 0.75 / 2, Y = 100 + 245 * 0.75 / 2 } }
 sv.InputBegan:Fire(touch); assert(math.abs(tintToggle:GetColor().R - 0.5) < 0.00001)
-touch.Position = { X = 345, Y = 100 }; input.InputChanged:Fire(touch); input.InputEnded:Fire(touch)
+touch.Position = { X = 100 + 245 * 0.75, Y = 100 }; input.InputChanged:Fire(touch); input.InputEnded:Fire(touch)
 assert(math.abs(tintToggle:GetColor().R - 1) < 0.00001)
-hue.AbsolutePosition = { X = 100, Y = 200 }; hue.AbsoluteSize = { X = 8, Y = 245 }
-local hueTouch = { UserInputType = Enum.UserInputType.Touch, Position = { X = 104, Y = 200 + 245 / 3 } }
+hue.AbsolutePosition = { X = 100, Y = 200 }; hue.AbsoluteSize = { X = 8 * 0.75, Y = 245 * 0.75 }
+local hueTouch = { UserInputType = Enum.UserInputType.Touch, Position = { X = 103, Y = 200 + 245 * 0.75 / 3 } }
 hue.InputBegan:Fire(hueTouch); input.InputEnded:Fire(hueTouch)
 assert(tintToggle:GetColor().G > 0.99 and tintToggle:GetColor().R < 0.01)
 -- Retargeting a marker cancels the previous tween while values update immediately.
@@ -551,7 +616,7 @@ assert(markerMotion and markerMotion.object == picker:FindFirstChild("SVMarker")
 touch.Position = { X = 300, Y = 120 }; input.InputChanged:Fire(touch)
 local markerMotion2 = tweenService.pending[#tweenService.pending]
 assert(markerMotion.cancelled and markerMotion2 ~= markerMotion)
-assert(math.abs(tintToggle:GetColor().G - (1 - 20/245)) < 0.00001)
+assert(math.abs(tintToggle:GetColor().G - (1 - 20/(245 * 0.75))) < 0.00001)
 input.InputEnded:Fire(touch)
 markerMotion2:Finish(); tweenService.deferred = false; tweenService.pending = {}
 end
@@ -572,9 +637,9 @@ assert(tintToggle:GetColor().B > 0.99 and tintToggle:GetColor().R < 0.01)
 formatButton.MouseButton1Click:Fire(); rgb.MouseButton1Click:Fire()
 r.Text = "12"; g.Text = "34"; b.Text = "56"; r.FocusLost:Fire()
 local saveButton = picker:FindFirstChild("SaveColor"); saveButton.MouseButton1Click:Fire()
-assert(picker.Size.Y.Offset == 360)
+assert(picker.Size.Y.Offset == 360 * 0.75)
 local savedLayer = picker:FindFirstChild("SavedColors")
-assert(savedLayer.Size.Y.Offset == 27)
+assert(savedLayer.Size.Y.Offset == 27 * 0.75)
 local saved
 for _, item in ipairs(savedLayer:GetChildren()) do if item.Name == "SavedColor" and not item._destroyed then saved = item end end
 assert(saved); tintToggle:SetColor(Color3.fromRGB(0,0,0)); tintToggle:SetAlpha(1)
