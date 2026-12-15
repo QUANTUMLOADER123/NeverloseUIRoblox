@@ -30,7 +30,32 @@ function typeof(value)
     if type(value) == "table" and value.__color then return "Color3" end
     return type(value)
 end
-Color3 = { fromRGB = function(r, g, b) return { R = r / 255, G = g / 255, B = b / 255, __color = true } end }
+local colorMeta = {}
+colorMeta.__index = { ToHSV = function(c)
+    local max, min = math.max(c.R, c.G, c.B), math.min(c.R, c.G, c.B)
+    local delta, h = max - min, 0
+    if delta > 0 then
+        if max == c.R then h = ((c.G - c.B) / delta) % 6
+        elseif max == c.G then h = (c.B - c.R) / delta + 2
+        else h = (c.R - c.G) / delta + 4 end
+        h = h / 6
+    end
+    return h, max == 0 and 0 or delta / max, max
+end }
+Color3 = {
+    fromRGB = function(r, g, b) return setmetatable({ R = r / 255, G = g / 255, B = b / 255, __color = true }, colorMeta) end,
+    fromHSV = function(h, s, v)
+        local i = math.floor((h % 1) * 6)
+        local f = (h % 1) * 6 - i
+        local p, q, t = v * (1-s), v * (1-f*s), v * (1-(1-f)*s)
+        local vals = { {v,t,p}, {q,v,p}, {p,v,t}, {p,q,v}, {t,p,v}, {v,p,q} }
+        local a = vals[i + 1]
+        return setmetatable({ R = a[1], G = a[2], B = a[3], __color = true }, colorMeta)
+    end,
+}
+ColorSequence = { new = function(...) return { ... } end }
+ColorSequenceKeypoint = { new = function(...) return { ... } end }
+NumberSequence = { new = function(...) return { ... } end }
 Font = { new = function(id, weight) return { Family = id, Weight = weight } end,
     fromEnum = function(font) return { Family = font } end }
 task = { defer = function(fn) fn() end }
@@ -114,7 +139,11 @@ local runService = { RenderStepped = signal() }
 workspace = Instance.new("Workspace")
 workspace.CurrentCamera = camera
 local tweenService = { Create = function(_, object, _, properties)
-    return { Play = function() for key, value in pairs(properties) do object[key] = value end end }
+    local completed = signal()
+    return { Completed = completed, Play = function()
+        for key, value in pairs(properties) do object[key] = value end
+        completed:Fire()
+    end }
 end }
 local services = { RunService = runService, TweenService = tweenService, Players = { LocalPlayer = {} }, UserInputService = input, CoreGui = Instance.new("CoreGui"), Lighting = Instance.new("Lighting") }
 game = { GetService = function(_, name) assert(services[name], name); return services[name] end }
@@ -163,6 +192,9 @@ workspace.CurrentCamera = camera
 runService.RenderStepped:Fire()
 assert(window.Blur.Enabled and window._blurGlass.Parent == camera)
 assert(window.Root.Size.X.Offset == 800 and window.Root.Size.Y.Offset == 613)
+local contentSurface = window.Root:FindFirstChild("ContentSurface")
+assert(contentSurface and math.abs(contentSurface.BackgroundTransparency - (1 - 0.63 * 0.7)) < 0.0001)
+assert(window.Root.BackgroundColor3.R == 5/255 and window.Root.BackgroundTransparency == 0.14)
 local tab = window:CreateTab({ Name = "Main", Category = "GENERAL" })
 assert(tab._navIcon:IsA("ImageLabel") and tab._navIcon.Image:find("rbxassetid://", 1, true))
 assert(tab._navText.FontFace.Family == "rbxassetid://12187370747" and tab._navText.FontFace.Weight == Enum.FontWeight.Medium)
@@ -173,9 +205,9 @@ local nested2 = parent:CreateSubTab({ Name = "World", Icon = "globe" })
 assert(not nested._navSlot.Visible and nested._navSlot.LayoutOrder > parent._navSlot.LayoutOrder)
 assert(nested2._navSlot.LayoutOrder < later._navSlot.LayoutOrder)
 nested:Select()
-assert(parent._expanded and nested._navSlot.Visible and nested._page.Visible and not tab._page.Visible)
+assert(parent._expanded and nested._navSlot.Visible and nested._navSlot.Size.Y.Offset == 32 and nested._navText.TextTransparency == 0 and nested._page.Visible and not tab._page.Visible)
 parent._button.MouseButton1Click:Fire()
-assert(not parent._expanded and not nested._navSlot.Visible and parent._page.Visible)
+assert(not parent._expanded and not nested._navSlot.Visible and nested._navSlot.Size.Y.Offset == 0 and parent._page.Visible)
 parent._button.MouseButton1Click:Fire()
 assert(parent._expanded and nested._page.Visible)
 local preview = nested:CreatePreview({ Name = "Preview" })
@@ -298,8 +330,11 @@ dropdown:Set("invalid"); assert(dropdown:Get() == "B")
 dropdown:Refresh({ "C", "D" }, "C"); assert(dropdown:Get() == "C")
 dropdown:Refresh({ "E" }); assert(dropdown:Get() == nil)
 local swatchColor = Color3.fromRGB(100, 150, 200)
-local tintToggle = section:Toggle({ Name = "Tint toggle", Color = swatchColor, ColorFlag = "swatch" })
+local alphaEvents, colorEvents = 0, 0
+local tintToggle = section:Toggle({ Name = "Tint toggle", Color = swatchColor, ColorFlag = "swatch", AlphaFlag = "swatch_alpha",
+    AlphaCallback = function() alphaEvents = alphaEvents + 1 end, ColorCallback = function() colorEvents = colorEvents + 1 end })
 assert(tintToggle:GetColor() == swatchColor and window.Flags.swatch == swatchColor)
+assert(window.Flags.swatch_alpha == 1 and alphaEvents == 0 and colorEvents == 0)
 assert(tintToggle:Get() == false and section._entries[#section._entries].object.Size.Y.Offset == 24)
 local offTrack
 for _, child in ipairs(section._entries[#section._entries].object:GetChildren()) do
@@ -312,14 +347,59 @@ toggleRowHit.MouseButton1Click:Fire(); assert(tintToggle:Get() == false)
 local swatch
 for _, object in ipairs(instances) do if object.Name == "ColorSwatch" then swatch = object end end
 assert(swatch and swatch.Size.X.Offset == 16 and swatch.Size.Y.Offset == 16); swatch.MouseButton1Click:Fire()
-assert(window._popup and window._popup.frame.Name == "ColorPalette")
-local palette
-for _, child in ipairs(window._popup.frame._children) do if child:IsA("ScrollingFrame") then palette = child end end
-assert(palette)
-local chip
-for _, child in ipairs(palette._children) do if child:IsA("TextButton") then chip = child; break end end
-assert(chip); chip.MouseButton1Click:Fire()
-assert(window._popup == nil and tintToggle:GetColor() ~= swatchColor and window.Flags.swatch == tintToggle:GetColor())
+assert(window._popup and window._popup.frame.Name == "ColorPickerPopup")
+local picker = window._popup.frame
+assert(picker.Size.X.Offset == 265 and picker.Size.Y.Offset == 345)
+local sv, hue, opacity = picker:FindFirstChild("SaturationValue"), picker:FindFirstChild("HueBar"), picker:FindFirstChild("OpacityBar")
+local hex, alphaField = picker:FindFirstChild("HexInput"), picker:FindFirstChild("OpacityInput")
+assert(sv and sv.Size.X.Offset == 245 and sv.Size.Y.Offset == 245 and hue.Position.Y.Offset == 267 and opacity.Position.Y.Offset == 287)
+assert(hex.Text == "#6496C8FF" and alphaField.Text == "100%")
+hex.Text = "#FF000080"; hex.FocusLost:Fire()
+assert(tintToggle:GetColor().R == 1 and tintToggle:GetColor().G == 0 and math.abs(tintToggle:GetAlpha() - 128/255) < 0.00001)
+hex.Text = "invalid"; hex.FocusLost:Fire(); assert(hex.Text == "#FF000080")
+alphaField.Text = "25%"; alphaField.FocusLost:Fire(); assert(tintToggle:GetAlpha() == 0.25 and window.Flags.swatch_alpha == 0.25)
+opacity.AbsolutePosition = { X = 100, Y = 300 }; opacity.AbsoluteSize = { X = 245, Y = 8 }
+local mouse = { UserInputType = Enum.UserInputType.MouseButton1, Position = { X = 222.5, Y = 304 } }
+opacity.InputBegan:Fire(mouse); input.InputEnded:Fire(mouse)
+assert(math.abs(tintToggle:GetAlpha() - 0.5) < 0.00001)
+alphaField.Text = "25%"; alphaField.FocusLost:Fire(); assert(alphaEvents > 0 and colorEvents > 0)
+sv.AbsolutePosition = { X = 100, Y = 100 }; sv.AbsoluteSize = { X = 245, Y = 245 }
+local touch = { UserInputType = Enum.UserInputType.Touch, Position = { X = 222.5, Y = 222.5 } }
+sv.InputBegan:Fire(touch); assert(math.abs(tintToggle:GetColor().R - 0.5) < 0.00001)
+touch.Position = { X = 345, Y = 100 }; input.InputChanged:Fire(touch); input.InputEnded:Fire(touch)
+assert(math.abs(tintToggle:GetColor().R - 1) < 0.00001)
+hue.AbsolutePosition = { X = 100, Y = 200 }; hue.AbsoluteSize = { X = 245, Y = 8 }
+local hueTouch = { UserInputType = Enum.UserInputType.Touch, Position = { X = 100 + 245 / 3, Y = 204 } }
+hue.InputBegan:Fire(hueTouch); input.InputEnded:Fire(hueTouch)
+assert(tintToggle:GetColor().G > 0.99 and tintToggle:GetColor().R < 0.01)
+local formatButton, formatMenu = picker:FindFirstChild("ColorFormat"), picker:FindFirstChild("ColorFormatMenu")
+formatButton.MouseButton1Click:Fire(); assert(formatMenu.Visible)
+local rgb
+for _, option in ipairs(formatMenu:GetChildren()) do if option.Text == "RGB" then rgb = option end end
+assert(rgb); rgb.MouseButton1Click:Fire(); assert(not formatMenu.Visible and not hex.Visible)
+local r,g,b = picker:FindFirstChild("ColorComponent1"), picker:FindFirstChild("ColorComponent2"), picker:FindFirstChild("ColorComponent3")
+r.Text = "12"; g.Text = "34"; b.Text = "56"; r.FocusLost:Fire()
+assert(math.floor(tintToggle:GetColor().B * 255 + 0.5) == 56)
+formatButton.MouseButton1Click:Fire()
+local hsv
+for _, option in ipairs(formatMenu:GetChildren()) do if option.Text == "HSV" then hsv = option end end
+assert(hsv); hsv.MouseButton1Click:Fire()
+r.Text = "170"; g.Text = "255"; b.Text = "255"; r.FocusLost:Fire()
+assert(tintToggle:GetColor().B > 0.99 and tintToggle:GetColor().R < 0.01)
+formatButton.MouseButton1Click:Fire(); rgb.MouseButton1Click:Fire()
+r.Text = "12"; g.Text = "34"; b.Text = "56"; r.FocusLost:Fire()
+local saveButton = picker:FindFirstChild("SaveColor"); saveButton.MouseButton1Click:Fire()
+assert(picker.Size.Y.Offset == 380)
+local savedLayer = picker:FindFirstChild("SavedColors")
+assert(savedLayer.Size.Y.Offset == 27)
+local saved
+for _, item in ipairs(savedLayer:GetChildren()) do if item.Name == "SavedColor" and not item._destroyed then saved = item end end
+assert(saved); tintToggle:SetColor(Color3.fromRGB(0,0,0)); tintToggle:SetAlpha(1)
+saved.MouseButton1Click:Fire(); assert(math.floor(tintToggle:GetColor().B * 255 + 0.5) == 56 and tintToggle:GetAlpha() == 0.25)
+swatch.MouseButton1Click:Fire(); assert(not window._popup and picker._destroyed)
+local eventsAfterClose = colorEvents
+input.InputChanged:Fire({ UserInputType = Enum.UserInputType.MouseMovement, Position = { X = 0, Y = 0 } })
+assert(colorEvents == eventsAfterClose)
 local tintDropdown = section:Dropdown({ Name = "Model", Items = { "Off", "On" }, Color = swatchColor, ColorFlag = "model_color" })
 assert(tintDropdown:GetColor() == swatchColor and window.Flags.model_color == swatchColor)
 local dropdownRow = section._entries[#section._entries].object
@@ -336,8 +416,12 @@ dropdownRowHit.MouseButton1Click:Fire(); assert(not window._popup)
 tintDropdown:SetColor(Color3.fromRGB(1, 2, 3)); assert(math.floor(window.Flags.model_color.B * 255 + 0.5) == 3)
 local textbox = section:Textbox({ Flag = "text", Default = "abc" })
 textbox:Set(42); assert(textbox:Get() == "42" and window.Flags.text == "42")
-local color = section:Colorpicker({ Name = "Tint", Flag = "tint", Default = Color3.fromRGB(10, 20, 30) })
-assert(math.floor(color:Get().R * 255 + 0.5) == 10)
+local color = section:Colorpicker({ Name = "Tint", Flag = "tint", Default = Color3.fromRGB(10, 20, 30), Alpha = 0.8, AlphaFlag = "tint_alpha" })
+assert(math.floor(color:Get().R * 255 + 0.5) == 10 and color:GetAlpha() == 0.8 and window.Flags.tint_alpha == 0.8)
+color:SetAlpha(0.4); assert(window.Flags.tint_alpha == 0.4)
+local standaloneSwatch = section._entries[#section._entries].object:FindFirstChild("ColorSwatch")
+assert(standaloneSwatch); standaloneSwatch.MouseButton1Click:Fire(); assert(window._popup.frame.Name == "ColorPickerPopup")
+standaloneSwatch.MouseButton1Click:Fire(); assert(not window._popup)
 color:Set(Color3.fromRGB(60, 70, 80))
 assert(math.floor(window.Flags.tint.B * 255 + 0.5) == 80)
 color:Set("invalid"); assert(math.floor(color:Get().R * 255 + 0.5) == 60)

@@ -95,7 +95,7 @@ PlayersPage:CreatePreview({ Title = "Enemies", Name = "Neverlose", ESPBox = true
 local World = Visuals:CreateSubTab({ Name = "World", Icon = "globe" })
 local View = World:CreateSection({ Name = "View", Side = "Left" })
 View:Toggle({ Name = "Enabled", Flag = "world_enabled", Callback = changed("World") })
-View:Colorpicker({ Name = "Accent Color", Flag = "visual_color", Default = Color3.fromRGB(76, 119, 255), Callback = changed("Color") })
+View:Colorpicker({ Name = "Accent Color", Flag = "visual_color", Default = Color3.fromRGB(76, 119, 255), Alpha = 1, AlphaFlag = "visual_opacity", AlphaCallback = changed("Color opacity"), Callback = changed("Color") })
 View:Slider({ Name = "Opacity", Flag = "opacity", Min = 0, Max = 100, Default = 80, Suffix = "%", Callback = changed("Opacity") })
 local Demo = World:CreateSection({ Name = "Controls", Side = "Right" })
 Demo:Textbox({ Name = "Profile name", Flag = "profile", Default = "Default", Callback = function(value) Window:SetProfile(value) end })

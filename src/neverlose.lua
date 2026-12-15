@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "3.5.0", Flags = {} }
+local Library = { Version = "3.6.0", Flags = {} }
 -- Port of the unit-scale geometry in menu_core.h and players_ui.h. Roblox
 -- UIScale scales this coordinate system as a whole. Font metrics are from
 -- the supplied NotoSans-Regular.ttf at 13px/10px (FreeType: 18px/14px).
@@ -42,12 +42,12 @@ end
 Library._reference = reference
 -- Dark palette and metrics adapted from the supplied menu reference.
 local theme = {
-    background = Color3.fromRGB(15, 15, 19),
-    sidebar = Color3.fromRGB(15, 15, 19),
+    background = Color3.fromRGB(5, 8, 15),
+    sidebar = Color3.fromRGB(5, 8, 15),
     panel = Color3.fromRGB(18, 18, 26),
-    control = Color3.fromRGB(27, 27, 38),
+    control = Color3.fromRGB(33, 33, 50),
     border = Color3.fromRGB(40, 42, 52),
-    separator = Color3.fromRGB(27, 28, 34),
+    separator = Color3.fromRGB(36, 38, 46),
     accent = Color3.fromRGB(79, 125, 255),
     text = Color3.fromRGB(214, 214, 219),
     muted = Color3.fromRGB(164, 164, 169),
@@ -170,7 +170,7 @@ function Library:CreateWindow(options)
         Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(reference.width, reference.height),
         BackgroundColor3 = theme.background, BackgroundTransparency = 0.14, BorderSizePixel = 0, Active = true }, gui)
     window.Root = root
-    corner(root, 14); stroke(root)
+    corner(root, 16)
     -- Fluent's acrylic technique: a nearly transparent glass mesh projected
     -- behind this window, combined with near-only depth of field. This is not a
     -- full-screen BlurEffect. See licenses/fluent-mit.txt for attribution.
@@ -241,6 +241,7 @@ function Library:CreateWindow(options)
         if not popup then return end
         window._popup = nil
         for _, connection in ipairs(popup.connections) do connection:Disconnect() end
+        if popup.cleanup then popup.cleanup() end
         popup.frame:Destroy()
     end
     window._closePopup = closePopup
@@ -273,11 +274,15 @@ function Library:CreateWindow(options)
     observeCamera()
     bind(window, workspace:GetPropertyChangedSignal("CurrentCamera"), observeCamera)
 
-    -- Sidebar and identity block.
-    local sidebar = create("Frame", { Size = UDim2.new(0, 170, 1, 0), BackgroundColor3 = theme.sidebar, BackgroundTransparency = 0.55, BorderSizePixel = 0 }, root)
-    corner(sidebar, 14)
-    create("Frame", { Position = UDim2.new(1, -14, 0, 0), Size = UDim2.new(0, 14, 1, 0), BackgroundColor3 = theme.sidebar, BackgroundTransparency = 0.55, BorderSizePixel = 0 }, sidebar)
-    create("Frame", { Position = UDim2.new(1, -1, 0, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = theme.border, BorderSizePixel = 0 }, sidebar)
+    -- C++ Render: outer palette[6] at .86 opacity; content palette[9]
+    -- at .63 * .7 opacity, with palette[11] outline. The sidebar is not
+    -- overpainted: doing so would darken it twice and change its transparency.
+    local contentSurface = create("Frame", { Name = "ContentSurface", Position = UDim2.fromOffset(reference.sidebar, 0),
+        Size = UDim2.new(1, -reference.sidebar, 1, 0), BackgroundColor3 = Color3.fromRGB(15, 15, 20),
+        BackgroundTransparency = 1 - 0.63 * 0.7, BorderSizePixel = 0 }, root)
+    corner(contentSurface, 16)
+    local contentOutline = stroke(contentSurface, Color3.fromRGB(60, 60, 60)); contentOutline.Transparency = 0.765
+    local sidebar = create("Frame", { Size = UDim2.new(0, 170, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0 }, root)
     local logo = create("Frame", { Position = UDim2.fromOffset(15, 10), Size = UDim2.fromOffset(35, 35), BackgroundColor3 = Color3.fromRGB(9, 25, 44), BorderSizePixel = 0 }, sidebar)
     corner(logo, 7)
     local logoText = label(logo, options.LogoText or "NL", UDim2.fromScale(1, 1), Color3.fromRGB(225, 242, 255))
@@ -428,6 +433,200 @@ function Library:CreateWindow(options)
     end
     bind(window, search:GetPropertyChangedSignal("Text"), applySearch)
 
+    -- Port of HudColorPicker's basic single-color layout: 265px wide,
+    -- 245px SV square, 8px hue/opacity bars, and editable footer.
+    -- Components live in the unscaled popup layer, so all offsets use unit.
+    window._savedColors = {}
+    local function openColorPicker(anchor, getColor, setColor, getAlpha, setAlpha, presetColors)
+        if window._popup and window._popup.anchor == anchor then closePopup(); return end
+        closePopup()
+        local unit = scale.Scale
+        local popup = { anchor = anchor, width = 265 * unit, height = 345 * unit, connections = {} }
+        popup.frame = create("Frame", { Name = "ColorPickerPopup", Size = UDim2.fromOffset(popup.width, popup.height),
+            BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.18, BorderSizePixel = 0 }, popupLayer)
+        corner(popup.frame, 15 * unit)
+        local outline = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); outline.Transparency = 0.765
+        window._popup = popup
+        local function track(signal, fn) table.insert(popup.connections, signal:Connect(fn)) end
+        local function offset(x, y) return UDim2.fromOffset(x * unit, y * unit) end
+        local function gradient(parent, properties) return create("UIGradient", properties, parent) end
+        local color = getColor()
+        local h, sat, val = color:ToHSV()
+        local alpha = getAlpha()
+        local format = "HEX"
+        local function tile(name, x, y, w, hgt)
+            local obj = create("TextButton", { Name = name, Text = "", AutoButtonColor = false,
+                Position = offset(x, y), Size = offset(w, hgt), BackgroundColor3 = theme.control, BorderSizePixel = 0 }, popup.frame)
+            return obj
+        end
+        local sv = tile("SaturationValue", 10, 10, 245, 245)
+        sv.ClipsDescendants = true; corner(sv, 8 * unit)
+        local white = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0 }, sv)
+        gradient(white, { Transparency = NumberSequence.new(0, 1) })
+        local black = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(0, 0, 0), BorderSizePixel = 0 }, sv)
+        gradient(black, { Rotation = 90, Transparency = NumberSequence.new(1, 0) })
+        local svMarker = create("Frame", { Name = "SVMarker", AnchorPoint = Vector2.new(0.5, 0.5),
+            Size = offset(12, 12), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 2 }, popup.frame)
+        corner(svMarker, 6 * unit); local markerStroke = stroke(svMarker, Color3.fromRGB(255, 255, 255)); markerStroke.Thickness = 2 * unit
+        local hue = tile("HueBar", 10, 267, 245, 8); corner(hue, 4 * unit)
+        gradient(hue, { Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
+            ColorSequenceKeypoint.new(1 / 6, Color3.fromRGB(255, 255, 0)),
+            ColorSequenceKeypoint.new(2 / 6, Color3.fromRGB(0, 255, 0)),
+            ColorSequenceKeypoint.new(3 / 6, Color3.fromRGB(0, 255, 255)),
+            ColorSequenceKeypoint.new(4 / 6, Color3.fromRGB(0, 0, 255)),
+            ColorSequenceKeypoint.new(5 / 6, Color3.fromRGB(255, 0, 255)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
+        }) })
+        local function marker(parent, name)
+            local m = create("Frame", { Name = name, AnchorPoint = Vector2.new(0.5, 0.5),
+                Size = offset(12, 12), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, ZIndex = 2 }, parent)
+            corner(m, 6 * unit); local edge = stroke(m, Color3.fromRGB(35, 35, 40)); edge.Thickness = unit
+            return m
+        end
+        local hueMarker = marker(popup.frame, "HueMarker")
+        local opacity = tile("OpacityBar", 10, 287, 245, 8)
+        opacity.BackgroundColor3 = Color3.fromRGB(110, 110, 110); opacity.ClipsDescendants = true; corner(opacity, 4 * unit)
+        for i = 0, 61 do
+            for j = 0, 1 do
+                create("Frame", { Position = offset(i * 4, j * 4), Size = offset(4, 4),
+                    BackgroundColor3 = (i + j) % 2 == 0 and Color3.fromRGB(155, 155, 155) or Color3.fromRGB(90, 90, 90), BorderSizePixel = 0 }, opacity)
+            end
+        end
+        local alphaColor = create("Frame", { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0 }, opacity)
+        gradient(alphaColor, { Transparency = NumberSequence.new(1, 0) })
+        local opacityMarker = marker(popup.frame, "OpacityMarker")
+        create("Frame", { Position = offset(10, 302), Size = offset(245, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, popup.frame)
+        local formatButton = button(popup.frame, "HEX", offset(49, 23), theme.control)
+        formatButton.Name = "ColorFormat"; formatButton.Position = offset(10, 312); formatButton.TextSize = 14 * unit
+        local hex = create("TextBox", { Name = "HexInput", Position = offset(62, 312), Size = offset(119, 23),
+            BackgroundColor3 = theme.control, BorderSizePixel = 0, TextColor3 = theme.text, TextSize = 14 * unit,
+            Font = Enum.Font.BuilderSans, Text = "", ClearTextOnFocus = false }, popup.frame); corner(hex, 6 * unit)
+        local components = {}
+        for i = 1, 3 do
+            local box = create("TextBox", { Name = "ColorComponent" .. i, Position = offset(62 + (i - 1) * 40, 312), Size = offset(37, 23),
+                BackgroundColor3 = theme.control, BorderSizePixel = 0, TextColor3 = theme.text, TextSize = 14 * unit,
+                Font = Enum.Font.BuilderSans, Text = "", ClearTextOnFocus = false, Visible = false }, popup.frame)
+            corner(box, 6 * unit); components[i] = box
+        end
+        local alphaField = create("TextBox", { Name = "OpacityInput", Position = offset(184, 312), Size = offset(45, 23),
+            BackgroundColor3 = theme.control, BorderSizePixel = 0, TextColor3 = theme.text, TextSize = 14 * unit,
+            Font = Enum.Font.BuilderSans, Text = "", ClearTextOnFocus = false }, popup.frame); corner(alphaField, 6 * unit)
+        local save = button(popup.frame, "+", offset(23, 23), theme.control)
+        save.Name = "SaveColor"; save.Position = offset(232, 312); save.TextSize = 16 * unit
+        local savedLayer = create("Frame", { Name = "SavedColors", Position = offset(10, 350), Size = offset(245, 1), BackgroundTransparency = 1 }, popup.frame)
+        local formatMenu = create("Frame", { Name = "ColorFormatMenu", Position = offset(10, 239), Size = offset(68, 69),
+            BackgroundColor3 = theme.control, BorderSizePixel = 0, Visible = false, ZIndex = 3 }, popup.frame); corner(formatMenu, 6 * unit)
+        local function byte(x) return math.floor(math.clamp(x, 0, 1) * 255 + 0.5) end
+        local function refresh()
+            if window._popup ~= popup then return end
+            local nextColor = getColor()
+            local nh, ns, nv = nextColor:ToHSV()
+            if ns > 0.00001 then h = nh end
+            sat, val, color, alpha = ns, nv, nextColor, getAlpha()
+            sv.BackgroundColor3 = Color3.fromHSV(h, 1, 1); alphaColor.BackgroundColor3 = color
+            svMarker.Position = offset(10 + 245 * sat, 10 + 245 * (1 - val))
+            hueMarker.Position = offset(10 + 245 * h, 271); opacityMarker.Position = offset(10 + 245 * alpha, 291)
+            hex.Text = string.format("#%02X%02X%02X%02X", byte(color.R), byte(color.G), byte(color.B), byte(alpha))
+            alphaField.Text = format == "HEX" and (tostring(math.floor(alpha * 100 + 0.5)) .. "%") or tostring(byte(alpha))
+            local vals = format == "HSV" and { h, sat, val } or { color.R, color.G, color.B }
+            for i, box in ipairs(components) do box.Text = tostring(byte(vals[i])); box.Visible = format ~= "HEX" end
+            hex.Visible = format == "HEX"; formatButton.Text = format
+        end
+        popup.refresh = refresh
+        for i, mode in ipairs({ "RGB", "HSV", "HEX" }) do
+            local option = button(formatMenu, mode, offset(68, 23), theme.control)
+            option.Position = offset(0, (i - 1) * 23); option.TextSize = 14 * unit; option.ZIndex = 4
+            track(option.MouseButton1Click, function() format = mode; formatMenu.Visible = false; refresh() end)
+        end
+        track(formatButton.MouseButton1Click, function() formatMenu.Visible = not formatMenu.Visible end)
+        track(hex.FocusLost, function()
+            local input = hex.Text:gsub("^#", "")
+            if (#input == 6 or #input == 8) and input:match("^%x+$") then
+                setColor(Color3.fromRGB(tonumber(input:sub(1, 2), 16), tonumber(input:sub(3, 4), 16), tonumber(input:sub(5, 6), 16)))
+                if #input == 8 then setAlpha(tonumber(input:sub(7, 8), 16) / 255) end
+            end
+            refresh()
+        end)
+        for _, box in ipairs(components) do
+            track(box.FocusLost, function()
+                local values = {}
+                for i, field in ipairs(components) do
+                    local n = tonumber(field.Text)
+                    if not n then refresh(); return end
+                    values[i] = math.clamp(n, 0, 255) / 255
+                end
+                if format == "HSV" then h, sat, val = values[1], values[2], values[3]; setColor(Color3.fromHSV(h, sat, val))
+                else setColor(Color3.fromRGB(values[1] * 255, values[2] * 255, values[3] * 255)) end
+                refresh()
+            end)
+        end
+        track(alphaField.FocusLost, function()
+            local n = tonumber((alphaField.Text:gsub("%%", "")))
+            if n then setAlpha(math.clamp(n / (format == "HEX" and 100 or 255), 0, 1)) end
+            refresh()
+        end)
+        local dragging, dragKind
+        local function updateFromInput(input)
+            if not dragging or not input.Position then return end
+            local target = dragKind == "SV" and sv or (dragKind == "Hue" and hue or opacity)
+            local p, size = target.AbsolutePosition, target.AbsoluteSize
+            if size.X <= 0 or size.Y <= 0 then return end
+            local x = math.clamp((input.Position.X - p.X) / size.X, 0, 1)
+            if dragKind == "SV" then
+                sat, val = x, 1 - math.clamp((input.Position.Y - p.Y) / size.Y, 0, 1)
+                setColor(Color3.fromHSV(h, sat, val))
+            elseif dragKind == "Hue" then
+                h = math.min(x, 0.9999); setColor(Color3.fromHSV(h, sat, val))
+            else setAlpha(x) end
+            refresh()
+        end
+        for _, entry in ipairs({ { sv, "SV" }, { hue, "Hue" }, { opacity, "Alpha" } }) do
+            track(entry[1].InputBegan, function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                    dragging, dragKind = input, entry[2]; updateFromInput(input)
+                end
+            end)
+        end
+        track(UserInputService.InputChanged, function(input)
+            if dragging and (input == dragging or input.UserInputType == Enum.UserInputType.MouseMovement) then updateFromInput(input) end
+        end)
+        track(UserInputService.InputEnded, function(input)
+            if input == dragging then updateFromInput(input); dragging = nil end
+        end)
+        local savedConnections = {}
+        local function redrawSaved()
+            for _, conn in ipairs(savedConnections) do conn:Disconnect() end
+            savedConnections = {}
+            for _, child in ipairs(savedLayer:GetChildren()) do child:Destroy() end
+            local choices = {}
+            for _, c in ipairs(presetColors or {}) do if #choices < 27 and typeof(c) == "Color3" then table.insert(choices, { color = c, alpha = 1 }) end end
+            for i = #window._savedColors, 1, -1 do if #choices < 27 then table.insert(choices, window._savedColors[i]) end end
+            local rows = math.ceil(#choices / 9)
+            savedLayer.Size = offset(245, rows * 27)
+            popup.height = (345 + (rows > 0 and 8 + 27 * rows or 0)) * unit
+            popup.frame.Size = UDim2.fromOffset(popup.width, popup.height)
+            for i, saved in ipairs(choices) do
+                local chip = button(savedLayer, "", offset(20, 20), saved.color)
+                chip.Name = "SavedColor"; chip.Position = offset(((i - 1) % 9) * 27, math.floor((i - 1) / 9) * 27)
+                chip.BackgroundTransparency = 1 - saved.alpha
+                table.insert(savedConnections, chip.MouseButton1Click:Connect(function() setColor(saved.color); setAlpha(saved.alpha); refresh() end))
+            end
+            updatePopupPosition(popup)
+        end
+        popup.cleanup = function() for _, conn in ipairs(savedConnections) do conn:Disconnect() end end
+        track(save.MouseButton1Click, function()
+            table.insert(window._savedColors, { color = getColor(), alpha = getAlpha() })
+            if #window._savedColors > 27 then table.remove(window._savedColors, 1) end
+            redrawSaved()
+        end)
+        track(anchor:GetPropertyChangedSignal("AbsolutePosition"), function() updatePopupPosition(popup) end)
+        track(anchor:GetPropertyChangedSignal("AbsoluteSize"), closePopup)
+        refresh(); redrawSaved()
+        local appear = create("UIScale", { Scale = 0.96 }, popup.frame)
+        TweenService:Create(appear, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+    end
+
     function window:CreateTab(tabOptions)
         tabOptions = tabOptions or {}
         local parentTab = tabOptions.Parent
@@ -445,8 +644,8 @@ function Library:CreateWindow(options)
             category.LayoutOrder = window._navOrder
             category.TextSize = 12; padding(category, 0, 0, 0, 10)
         end
-        local navSlot = create("Frame", { Name = "TabSlot", Size = UDim2.new(1, 0, 0, reference.navRow), BackgroundTransparency = 1,
-            Visible = parentTab == nil or parentTab._expanded }, nav)
+        local navSlot = create("Frame", { Name = "TabSlot", Size = UDim2.new(1, 0, 0, (parentTab and not parentTab._expanded) and 0 or reference.navRow), BackgroundTransparency = 1,
+            ClipsDescendants = true, Visible = parentTab == nil or parentTab._expanded }, nav)
         if parentTab then
             assert(#parentTab._children < 9999, "Too many subtabs")
             navSlot.LayoutOrder = parentTab._navSlot.LayoutOrder + #parentTab._children + 1
@@ -454,7 +653,7 @@ function Library:CreateWindow(options)
             window._navOrder = (window._navOrder or 0) + 10000
             navSlot.LayoutOrder = window._navOrder
         end
-        local navButton = button(navSlot, "", UDim2.new(1, parentTab and -15 or 0, 1, 0), Color3.fromRGB(40, 43, 52))
+        local navButton = button(navSlot, "", UDim2.new(1, parentTab and -15 or 0, 1, 0), Color3.fromRGB(77, 77, 87))
         if parentTab then navButton.Position = UDim2.fromOffset(15, 0) end
         navButton.BackgroundTransparency = 1; navButton:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 6)
         local requestedIcon = tabOptions.Icon
@@ -465,6 +664,7 @@ function Library:CreateWindow(options)
         navIcon.Position = UDim2.fromOffset(10, 8)
         local navText = label(navButton, tab.Name, UDim2.new(1, -43, 1, 0), theme.muted)
         navText.Position = UDim2.fromOffset(35, 0); navText.TextSize = 16; navText.FontFace = mediumFont
+        if parentTab and not parentTab._expanded then navText.TextTransparency = 1; navIcon.ImageTransparency = 1 end
         local page = create("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false,
             BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = theme.dim, CanvasSize = UDim2.new() }, pages)
         bind(window, page:GetPropertyChangedSignal("CanvasPosition"), closePopup)
@@ -487,8 +687,28 @@ function Library:CreateWindow(options)
         tab._page, tab._button, tab._navText, tab._navIcon, tab._navSlot = page, navButton, navText, navIcon, navSlot
         if parentTab then table.insert(parentTab._children, tab) end
         function tab:SetExpanded(expanded)
-            self._expanded = not not expanded
-            for _, child in ipairs(self._children) do child._navSlot.Visible = self._expanded end
+            expanded = not not expanded
+            if self._expanded == expanded then return end
+            self._expanded = expanded
+            self._expandRevision = (self._expandRevision or 0) + 1
+            local revision = self._expandRevision
+            local info = TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
+            for _, child in ipairs(self._children) do
+                local targetChild = child
+                targetChild._navSlot.Visible = true
+                local motion = TweenService:Create(targetChild._navSlot, info, { Size = UDim2.new(1, 0, 0, expanded and reference.navRow or 0) })
+                local connection
+                connection = motion.Completed:Connect(function()
+                    connection:Disconnect()
+                    if not window._destroyed and self._expandRevision == revision then
+                        targetChild._navSlot.Visible = self._expanded
+                        updateNav()
+                    end
+                end)
+                TweenService:Create(targetChild._navText, info, { TextTransparency = expanded and 0 or 1 }):Play()
+                TweenService:Create(targetChild._navIcon, info, { ImageTransparency = expanded and 0 or 1 }):Play()
+                motion:Play()
+            end
             updateNav()
         end
         function tab:Select()
@@ -497,9 +717,11 @@ function Library:CreateWindow(options)
             window._selectedTab = self
             for _, other in ipairs(window._tabs) do
                 local selected = other == self
-                other._page.Visible = selected; other._button.BackgroundTransparency = selected and 0 or 1
-                other._navText.TextColor3 = selected and theme.text or theme.muted
-                other._navIcon.ImageColor3 = selected and accent or theme.muted
+                other._page.Visible = selected
+                local info = TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
+                TweenService:Create(other._button, info, { BackgroundTransparency = selected and 0.64 or 1 }):Play()
+                TweenService:Create(other._navText, info, { TextColor3 = selected and Color3.fromRGB(242, 242, 242) or theme.muted }):Play()
+                TweenService:Create(other._navIcon, info, { ImageColor3 = selected and accent or theme.muted }):Play()
             end
         end
         bind(window, navButton.MouseButton1Click, function()
@@ -510,10 +732,10 @@ function Library:CreateWindow(options)
             else tab:Select() end
         end)
         bind(window, navButton.MouseEnter, function()
-            if window._selectedTab ~= tab then navButton.BackgroundTransparency = 0.55 end
+            if window._selectedTab ~= tab then TweenService:Create(navButton, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 0.82 }):Play() end
         end)
         bind(window, navButton.MouseLeave, function()
-            if window._selectedTab ~= tab then navButton.BackgroundTransparency = 1 end
+            if window._selectedTab ~= tab then TweenService:Create(navButton, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play() end
         end)
         table.insert(window._tabs, tab)
         if #window._tabs == 1 then tab:Select() end
@@ -698,8 +920,21 @@ function Library:CreateWindow(options)
                     BorderSizePixel = 0, Visible = false }, object)
                 return object
             end
-            -- Optional color swatch beside a toggle/dropdown. Clicking it opens
-            -- a small palette; color changes are local UI state and callbacks.
+            -- Color is kept as Color3 for backwards compatibility. Alpha is
+            -- a separate opacity value: 0 is transparent, 1 is opaque.
+            local function installAlpha(item, swatch, opts)
+                local alpha = math.clamp(tonumber(opts.Alpha) or 1, 0, 1)
+                function item:GetAlpha() return alpha end
+                function item:SetAlpha(value, silent)
+                    local n = tonumber(value)
+                    if not n then return end
+                    alpha = math.clamp(n, 0, 1); swatch.BackgroundTransparency = 1 - alpha
+                    setFlag(window, opts.AlphaFlag, alpha)
+                    if window._popup and window._popup.anchor == swatch and window._popup.refresh then window._popup.refresh() end
+                    if not silent then callback(opts.AlphaCallback, alpha) end
+                end
+                item:SetAlpha(alpha, true)
+            end
             local function attachColor(container, opts, rightOffset, item)
                 if typeof(opts.Color) ~= "Color3" then return end
                 local selectedColor = opts.Color
@@ -712,37 +947,14 @@ function Library:CreateWindow(options)
                     if typeof(value) ~= "Color3" then return end
                     selectedColor = value; swatch.BackgroundColor3 = value
                     setFlag(window, opts.ColorFlag, value)
+                    if window._popup and window._popup.anchor == swatch and window._popup.refresh then window._popup.refresh() end
                     if not silent then callback(opts.ColorCallback, value) end
                 end
                 item:SetColor(selectedColor, true)
+                installAlpha(item, swatch, opts)
                 bind(window, swatch.MouseButton1Click, function()
-                    if window._popup and window._popup.anchor == swatch then closePopup(); return end
-                    closePopup()
-                    local choices = opts.Colors or {
-                        Color3.fromRGB(245, 245, 245), Color3.fromRGB(149, 177, 255), Color3.fromRGB(79, 125, 255),
-                        Color3.fromRGB(190, 255, 0), Color3.fromRGB(255, 85, 120), Color3.fromRGB(190, 145, 220),
-                        Color3.fromRGB(255, 189, 91), Color3.fromRGB(116, 211, 194), Color3.fromRGB(163, 171, 184),
-                    }
-                    local unit = scale.Scale
-                    local rows = math.max(1, math.ceil(#choices / 5))
-                    local popup = { anchor = swatch, width = 144 * unit, height = (18 + math.min(rows, 4) * 28) * unit, connections = {} }
-                    popup.frame = create("Frame", { Name = "ColorPalette", Size = UDim2.fromOffset(popup.width, popup.height),
-                        BackgroundColor3 = theme.control, BorderSizePixel = 0 }, popupLayer)
-                    corner(popup.frame, 7 * unit); stroke(popup.frame)
-                    local palette = create("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-                        BorderSizePixel = 0, ScrollBarThickness = 2, ScrollBarImageColor3 = theme.muted,
-                        CanvasSize = UDim2.fromOffset(0, (18 + rows * 28) * unit) }, popup.frame)
-                    window._popup = popup
-                    local function track(signal, fn) table.insert(popup.connections, signal:Connect(fn)) end
-                    track(swatch:GetPropertyChangedSignal("AbsolutePosition"), function() updatePopupPosition(popup) end)
-                    track(swatch:GetPropertyChangedSignal("AbsoluteSize"), closePopup)
-                    for index, color in ipairs(choices) do
-                        local chip = button(palette, "", UDim2.fromOffset(19 * unit, 19 * unit), color)
-                        chip.Position = UDim2.fromOffset((9 + ((index - 1) % 5) * 26) * unit, (9 + math.floor((index - 1) / 5) * 28) * unit)
-                        chip:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 5 * unit)
-                        track(chip.MouseButton1Click, function() item:SetColor(color); closePopup() end)
-                    end
-                    updatePopupPosition(popup)
+                    openColorPicker(swatch, function() return item:GetColor() end, function(v) item:SetColor(v) end,
+                        function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors)
                 end)
             end
             local function control(flag, initial, render, fn)
@@ -789,7 +1001,7 @@ function Library:CreateWindow(options)
                         firstRender = false
                         track.BackgroundColor3 = trackColor; knob.Position = knobPosition; knob.BackgroundColor3 = knobColor
                     else
-                        local info = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                        local info = TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
                         TweenService:Create(track, info, { BackgroundColor3 = trackColor }):Play()
                         TweenService:Create(knob, info, { Position = knobPosition, BackgroundColor3 = knobColor }):Play()
                     end
@@ -869,7 +1081,7 @@ function Library:CreateWindow(options)
                 rowHit.Name = "DropdownRowHit"; rowHit.BackgroundTransparency = 1
                 label(container, opts.Name or "Dropdown", UDim2.new(1, labelWidth, 1, 0))
                 local selectButton = button(container, "", UDim2.fromOffset(reference.selectWidth, reference.rowHeight), theme.control)
-                selectButton.Name = "DropdownButton"
+                selectButton.Name = "DropdownButton"; selectButton.BackgroundTransparency = 1 - 0.470588267
                 local selectStroke = stroke(selectButton, Color3.fromRGB(60, 60, 60)); selectStroke.Transparency = 0.80; selectStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
                 selectButton.Position = UDim2.new(1, -reference.selectWidth, 0.5, -reference.rowHeight / 2)
                 local selectedLabel = label(selectButton, "", UDim2.new(1, -26, 1, 0), theme.muted)
@@ -919,8 +1131,8 @@ function Library:CreateWindow(options)
                         option.TextSize = 15 * uiScale; option.TextXAlignment = Enum.TextXAlignment.Left
                         option.TextColor3 = value == item:Get() and accent or theme.text
                         padding(option, 0, 6 * uiScale, 0, 8 * uiScale)
-                        track(option.MouseEnter, function() option.BackgroundColor3 = Color3.fromRGB(34, 39, 54) end)
-                        track(option.MouseLeave, function() option.BackgroundColor3 = theme.control end)
+                        track(option.MouseEnter, function() TweenService:Create(option, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundColor3 = Color3.fromRGB(55, 55, 70) }):Play() end)
+                        track(option.MouseLeave, function() TweenService:Create(option, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundColor3 = theme.control }):Play() end)
                         track(option.MouseButton1Click, function() item:Set(value); closePopup() end)
                     end
                     updatePopupPosition(popup)
@@ -946,45 +1158,24 @@ function Library:CreateWindow(options)
             end
             function section:Colorpicker(opts)
                 opts = opts or {}
-                local group = register(create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, panel), opts.Name or "Color")
-                list(group, 0)
-                local container = row(group)
-                section._entries[#section._entries].separator = container:FindFirstChild("RowSeparator")
-                updateSeparators(section)
-                label(container, opts.Name or "Color", UDim2.new(1, -45, 1, 0))
-                local swatch = button(container, "", UDim2.fromOffset(20, 20))
-                swatch.Position = UDim2.new(1, -22, 0.5, -10)
-                swatch:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 10)
-                local inputs = create("Frame", { Size = UDim2.new(1, 0, 0, 35), BackgroundTransparency = 1, Visible = false }, group)
-                local boxes = {}
-                for i, component in ipairs({ "R", "G", "B" }) do
-                    local box = create("TextBox", { Position = UDim2.new((i - 1) / 3, i == 1 and 0 or 3, 0, 2),
-                        Size = UDim2.new(1 / 3, -4, 0, 26), BackgroundColor3 = theme.control, BorderSizePixel = 0,
-                        TextColor3 = theme.text, PlaceholderColor3 = theme.muted, PlaceholderText = component,
-                        Text = "", TextSize = 14, Font = Enum.Font.BuilderSans, ClearTextOnFocus = false }, inputs)
-                    corner(box, 4); boxes[i] = box
-                end
+                local container = register(row(), opts.Name or "Color")
+                label(container, opts.Name or "Color", UDim2.new(1, -38, 1, 0))
+                local swatch = button(container, "", UDim2.fromOffset(16, 16), theme.control)
+                swatch.Name = "ColorSwatch"; swatch.Position = UDim2.new(1, -16, 0.5, -8)
                 local item = control(opts.Flag, opts.Default or Color3.fromRGB(255, 255, 255), function(value)
                     swatch.BackgroundColor3 = value
-                    boxes[1].Text = tostring(math.floor(value.R * 255 + 0.5))
-                    boxes[2].Text = tostring(math.floor(value.G * 255 + 0.5))
-                    boxes[3].Text = tostring(math.floor(value.B * 255 + 0.5))
+                    if window._popup and window._popup.anchor == swatch and window._popup.refresh then window._popup.refresh() end
                 end, opts.Callback)
                 local originalSet = item.Set
                 function item:Set(value, silent)
                     if typeof(value) ~= "Color3" then return end
                     originalSet(self, value, silent)
                 end
-                for _, box in ipairs(boxes) do
-                    bind(window, box.FocusLost, function()
-                        local current = item:Get()
-                        local r = math.clamp(tonumber(boxes[1].Text) or current.R * 255, 0, 255)
-                        local g = math.clamp(tonumber(boxes[2].Text) or current.G * 255, 0, 255)
-                        local b = math.clamp(tonumber(boxes[3].Text) or current.B * 255, 0, 255)
-                        item:Set(Color3.fromRGB(r, g, b))
-                    end)
-                end
-                bind(window, swatch.MouseButton1Click, function() inputs.Visible = not inputs.Visible end)
+                installAlpha(item, swatch, opts)
+                bind(window, swatch.MouseButton1Click, function()
+                    openColorPicker(swatch, function() return item:Get() end, function(v) item:Set(v) end,
+                        function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors)
+                end)
                 return item
             end
             function section:Keybind(opts)
