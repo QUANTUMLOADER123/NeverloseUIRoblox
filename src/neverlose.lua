@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "3.6.0", Flags = {} }
+local Library = { Version = "3.7.0", Flags = {} }
 -- Port of the unit-scale geometry in menu_core.h and players_ui.h. Roblox
 -- UIScale scales this coordinate system as a whole. Font metrics are from
 -- the supplied NotoSans-Regular.ttf at 13px/10px (FreeType: 18px/14px).
@@ -249,8 +249,21 @@ function Library:CreateWindow(options)
         if window._popup ~= popup then return end
         local pos, size = popup.anchor.AbsolutePosition, popup.anchor.AbsoluteSize
         local layerPos, layerSize = popupLayer.AbsolutePosition, popupLayer.AbsoluteSize
-        local x, y = pos.X - layerPos.X, pos.Y - layerPos.Y + size.Y + 5
-        if y + popup.height > layerSize.Y then y = pos.Y - layerPos.Y - popup.height - 5 end
+        local anchorX, anchorY = pos.X - layerPos.X, pos.Y - layerPos.Y
+        local x, y
+        if popup.placement == "right" then
+            local gap = popup.gap or 7
+            x, y = anchorX + size.X + gap, anchorY
+            if x + popup.width > layerSize.X - 4 and anchorX - popup.width - gap >= 4 then
+                x = anchorX - popup.width - gap
+            end
+        elseif popup.placement == "center" then
+            x = anchorX + (size.X - popup.width) * 0.5
+            y = anchorY + (size.Y - popup.height) * 0.5
+        else
+            x, y = anchorX, anchorY + size.Y + 5
+            if y + popup.height > layerSize.Y then y = anchorY - popup.height - 5 end
+        end
         x = math.clamp(x, 4, math.max(4, layerSize.X - popup.width - 4))
         y = math.clamp(y, 4, math.max(4, layerSize.Y - popup.height - 4))
         popup.frame.Position = UDim2.fromOffset(x, y)
@@ -441,7 +454,7 @@ function Library:CreateWindow(options)
         if window._popup and window._popup.anchor == anchor then closePopup(); return end
         closePopup()
         local unit = scale.Scale
-        local popup = { anchor = anchor, width = 265 * unit, height = 345 * unit, connections = {} }
+        local popup = { anchor = anchor, width = 265 * unit, height = 345 * unit, placement = "right", gap = 7 * unit, connections = {} }
         popup.frame = create("Frame", { Name = "ColorPickerPopup", Size = UDim2.fromOffset(popup.width, popup.height),
             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.18, BorderSizePixel = 0 }, popupLayer)
         corner(popup.frame, 15 * unit)
@@ -1021,9 +1034,10 @@ function Library:CreateWindow(options)
                 local container = register(row(), opts.Name or "Slider")
                 local total = math.min(reference.innerWidth * 0.68, math.floor(reference.innerWidth / 2.2) + 12)
                 label(container, opts.Name or "Slider", UDim2.new(1, -(total + 6), 1, 0))
-                local valueText = label(container, "", UDim2.fromOffset(24, reference.rowHeight), theme.muted)
-                valueText.Name = "SliderValue"; valueText.TextSize = 15
-                valueText.BackgroundTransparency = 0; valueText.BackgroundColor3 = theme.control; corner(valueText, 6)
+                local valueText = create("TextBox", { Name = "SliderValue", Size = UDim2.fromOffset(24, reference.rowHeight),
+                    BackgroundColor3 = theme.control, BorderSizePixel = 0, Text = "", TextColor3 = theme.muted, TextSize = 15,
+                    Font = Enum.Font.BuilderSans, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false }, container)
+                corner(valueText, 6)
                 padding(valueText, 0, 6, 0, 6)
                 local hit = button(container, "", UDim2.fromOffset(1, reference.rowHeight), theme.panel)
                 hit.Name = "SliderHit"; hit.BackgroundTransparency = 1
@@ -1060,6 +1074,12 @@ function Library:CreateWindow(options)
                     originalSet(self, math.floor(value * 1000000 + 0.5) / 1000000, silent)
                 end
                 item:Set(opts.Default or min, true)
+                bind(window, valueText.FocusLost, function()
+                    local raw = valueText.Text
+                    local parsed = tonumber(raw) or tonumber(raw:match("^%s*([+-]?%d*%.?%d+)"))
+                    if parsed then item:Set(parsed)
+                    else valueText.Text = tostring(item:Get()) .. (opts.Suffix or ""); layoutSlider() end
+                end)
                 local sliding = false
                 local function update(input)
                     if bar.AbsoluteSize.X <= 0 then return end
@@ -1074,7 +1094,7 @@ function Library:CreateWindow(options)
             end
             function section:Dropdown(opts)
                 opts = opts or {}
-                local items = opts.Items or {}
+                local items, multi = opts.Items or {}, opts.Multi == true
                 local container = register(row(), opts.Name or "Dropdown")
                 local labelWidth = -(reference.selectWidth + (typeof(opts.Color) == "Color3" and 28 or 6))
                 local rowHit = button(container, "", UDim2.new(1, labelWidth, 1, 0), theme.panel)
@@ -1088,58 +1108,120 @@ function Library:CreateWindow(options)
                 selectedLabel.Position = UDim2.fromOffset(8, 0); selectedLabel.TextSize = 15
                 local arrow = icon(selectButton, "chevron-down", UDim2.fromOffset(13, 13), theme.muted)
                 arrow.Position = UDim2.new(1, -19, 0.5, -6)
-                local item = control(opts.Flag, nil, function(value) selectedLabel.Text = value and tostring(value) or "Select" end, opts.Callback)
-                local originalSet = item.Set
+                local function copy(t)
+                    local result = {}; for _, v in ipairs(t) do table.insert(result, v) end; return result
+                end
+                local function display(value)
+                    if not multi then return value ~= nil and tostring(value) or "Select" end
+                    local labels = {}; for _, v in ipairs(value or {}) do table.insert(labels, tostring(v)) end
+                    if #labels == 0 then return "Select" end
+                    local text = table.concat(labels, ", ")
+                    if #text >= 15 then
+                        local initials = {}; for _, v in ipairs(labels) do table.insert(initials, string.sub(v, 1, 1)) end
+                        return table.concat(initials, ", ")
+                    end
+                    return text
+                end
+                local item = control(opts.Flag, multi and {} or nil, function(value) selectedLabel.Text = display(value) end, opts.Callback)
+                local originalSet, originalGet = item.Set, item.Get
+                function item:Get()
+                    local value = originalGet(self)
+                    return multi and copy(value or {}) or value
+                end
                 function item:Set(value, silent)
-                    if value ~= nil and not table.find(items, value) then return end
-                    originalSet(self, value, silent)
+                    if multi then
+                        if type(value) ~= "table" then return end
+                        local filtered = {}
+                        for _, allowed in ipairs(items) do
+                            if table.find(value, allowed) and not table.find(filtered, allowed) then table.insert(filtered, allowed) end
+                        end
+                        originalSet(self, filtered, true)
+                        if opts.Flag then window.Flags[opts.Flag] = copy(filtered); Library.Flags[opts.Flag] = copy(filtered) end
+                        if not silent then callback(opts.Callback, copy(filtered)) end
+                    else
+                        if value ~= nil and not table.find(items, value) then return end
+                        originalSet(self, value, silent)
+                    end
+                    if window._popup and window._popup.anchor == selectButton and window._popup.refresh then window._popup.refresh() end
                 end
                 function item:Refresh(newItems, default)
                     assert(type(newItems) == "table", "Dropdown items must be a table")
+                    local previous = self:Get()
                     items = newItems
                     if window._popup and window._popup.anchor == selectButton then closePopup() end
-                    if default ~= nil and table.find(items, default) then self:Set(default)
-                    elseif not table.find(items, self:Get()) then self:Set(nil) end
+                    if multi then self:Set(default ~= nil and default or previous)
+                    elseif default ~= nil and table.find(items, default) then self:Set(default)
+                    elseif not table.find(items, previous) then self:Set(nil) end
                 end
-                item:Set(opts.Default ~= nil and opts.Default or items[1], true)
+                item:Set(opts.Default ~= nil and opts.Default or (multi and {} or items[1]), true)
                 attachColor(container, opts, reference.selectWidth + 22, item)
                 local function open()
                     if window._popup and window._popup.anchor == selectButton then closePopup(); return end
                     closePopup()
                     if #items == 0 then return end
-                    -- Popup geometry uses screen pixels; the enclosing UI can be scaled.
                     local uiScale = scale.Scale
-                    local width = math.max(selectButton.AbsoluteSize.X, 136 * uiScale)
-                    local rowHeight = 30 * uiScale
-                    local height = math.min(#items, 6) * rowHeight + 8 * uiScale
+                    local width = math.max(selectButton.AbsoluteSize.X, 140 * uiScale)
+                    for _, value in ipairs(items) do
+                        width = math.max(width, (#tostring(value) * 8 + 60) * uiScale)
+                    end
+                    width = math.min(width, math.max(140 * uiScale, popupLayer.AbsoluteSize.X - 12 * uiScale))
+                    local rowHeight = (reference.fontHeight + 14) * uiScale
+                    local fullHeight = #items * rowHeight + 14 * uiScale
+                    local height = math.min(fullHeight, math.max(rowHeight + 14 * uiScale, popupLayer.AbsoluteSize.Y - 12 * uiScale))
                     local frame = create("Frame", { Name = "DropdownPopup", Size = UDim2.fromOffset(width, height),
-                        BackgroundColor3 = theme.control, BorderSizePixel = 0, ClipsDescendants = true }, popupLayer)
-                    corner(frame, 6 * uiScale); stroke(frame, Color3.fromRGB(42, 47, 62))
+                        BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.18,
+                        BorderSizePixel = 0, ClipsDescendants = true }, popupLayer)
+                    corner(frame, 15 * uiScale); local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
                     local scroll = create("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
                         BorderSizePixel = 0, ScrollBarThickness = 2, ScrollBarImageColor3 = theme.muted,
-                        CanvasSize = UDim2.fromOffset(0, #items * rowHeight + 8 * uiScale) }, frame)
-                    padding(scroll, 4 * uiScale, 4 * uiScale, 4 * uiScale, 4 * uiScale); list(scroll, 0)
-                    local popup = { frame = frame, anchor = selectButton, width = width, height = height, connections = {} }
+                        CanvasSize = UDim2.fromOffset(0, fullHeight) }, frame)
+                    padding(scroll, 7 * uiScale, 7 * uiScale, 7 * uiScale, 7 * uiScale); list(scroll, 0)
+                    local popup = { frame = frame, anchor = selectButton, width = width, height = height, placement = "center", connections = {} }
                     window._popup = popup
-                    local function track(signal, fn)
-                        table.insert(popup.connections, signal:Connect(fn))
-                    end
+                    local function track(signal, fn) table.insert(popup.connections, signal:Connect(fn)) end
                     track(selectButton:GetPropertyChangedSignal("AbsolutePosition"), function() updatePopupPosition(popup) end)
                     track(selectButton:GetPropertyChangedSignal("AbsoluteSize"), closePopup)
+                    local choices = {}
                     for _, value in ipairs(items) do
-                        local option = button(scroll, tostring(value), UDim2.new(1, 0, 0, rowHeight), theme.control)
-                        option.TextSize = 15 * uiScale; option.TextXAlignment = Enum.TextXAlignment.Left
-                        option.TextColor3 = value == item:Get() and accent or theme.text
-                        padding(option, 0, 6 * uiScale, 0, 8 * uiScale)
-                        track(option.MouseEnter, function() TweenService:Create(option, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundColor3 = Color3.fromRGB(55, 55, 70) }):Play() end)
-                        track(option.MouseLeave, function() TweenService:Create(option, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundColor3 = theme.control }):Play() end)
-                        track(option.MouseButton1Click, function() item:Set(value); closePopup() end)
+                        local option = button(scroll, "", UDim2.new(1, 0, 0, rowHeight), theme.control)
+                        option.Name = "DropdownOption"; option.BackgroundTransparency = 1
+                        local mark = label(option, "✓", UDim2.fromOffset(20 * uiScale, rowHeight), theme.text)
+                        mark.Position = UDim2.fromOffset(10 * uiScale, 0); mark.TextSize = 15 * uiScale
+                        local caption = label(option, tostring(value), UDim2.new(1, -44 * uiScale, 1, 0), theme.muted)
+                        caption.Position = UDim2.fromOffset(32 * uiScale, 0); caption.TextSize = 15 * uiScale
+                        table.insert(choices, { value = value, mark = mark, caption = caption })
+                        track(option.MouseEnter, function() TweenService:Create(option, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 0.82 }):Play() end)
+                        track(option.MouseLeave, function() TweenService:Create(option, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play() end)
+                        track(option.MouseButton1Click, function()
+                            if multi then
+                                local values, nextValues = item:Get(), {}
+                                local selected = table.find(values, value) ~= nil
+                                for _, v in ipairs(values) do if v ~= value then table.insert(nextValues, v) end end
+                                if not selected then table.insert(nextValues, value) end
+                                item:Set(nextValues)
+                            else item:Set(value); closePopup() end
+                        end)
                     end
-                    updatePopupPosition(popup)
+                    function popup.refresh()
+                        local value = item:Get()
+                        for _, choice in ipairs(choices) do
+                            local selected = multi and table.find(value, choice.value) ~= nil or (not multi and value == choice.value)
+                            choice.mark.Visible = selected
+                            choice.caption.TextColor3 = selected and theme.text or theme.muted
+                        end
+                    end
+                    popup.refresh(); updatePopupPosition(popup)
+                    local appear = create("UIScale", { Scale = 0.96 }, frame)
+                    TweenService:Create(appear, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
                 end
                 bind(window, selectButton.MouseButton1Click, open)
                 bind(window, rowHit.MouseButton1Click, open)
                 return item
+            end
+            function section:MultiDropdown(options)
+                local copy = {}; for key, value in pairs(options or {}) do copy[key] = value end
+                copy.Multi = true
+                return self:Dropdown(copy)
             end
             function section:Textbox(opts)
                 opts = opts or {}
@@ -1181,20 +1263,88 @@ function Library:CreateWindow(options)
             function section:Keybind(opts)
                 opts = opts or {}
                 local container = register(row(), opts.Name or "Keybind")
-                label(container, opts.Name or "Keybind", UDim2.new(1, -85, 1, 0))
+                local showMode = opts.Mode ~= nil or opts.ModeSelector == true
+                label(container, opts.Name or "Keybind", UDim2.new(1, showMode and -155 or -85, 1, 0))
                 local keyButton = button(container, "", UDim2.fromOffset(70, 24), theme.control)
-                keyButton.Position = UDim2.new(1, -70, 0.5, -12)
+                keyButton.Name = "KeybindButton"; keyButton.Position = UDim2.new(1, -70, 0.5, -12)
+                local modeButton
+                if showMode then
+                    modeButton = button(container, "", UDim2.fromOffset(65, 24), theme.control)
+                    modeButton.Name = "KeybindMode"; modeButton.Position = UDim2.new(1, -140, 0.5, -12)
+                end
                 local item = control(opts.Flag, opts.Default or Enum.KeyCode.Unknown, function(value) keyButton.Text = inputName(value) end, opts.Changed)
+                local function normalizeMode(value)
+                    if type(value) ~= "string" then return nil end
+                    local key = string.lower(value)
+                    if key == "press" then return "Press" elseif key == "toggle" then return "Toggle" elseif key == "hold" then return "Hold" end
+                end
+                local mode, active, down = normalizeMode(opts.Mode) or "Press", false, false
+                local capturing = false
+                function item:IsActive() return active end
+                function item:GetMode() return mode end
+                local function setActive(value, silent, key)
+                    value = not not value
+                    if active == value then return end
+                    active = value; setFlag(window, opts.ActiveFlag, active)
+                    if not silent then
+                        callback(opts.Callback, key or item:Get(), active)
+                        callback(opts.ActiveChanged, active)
+                    end
+                end
+                setFlag(window, opts.ActiveFlag, false)
+                setFlag(window, opts.ModeFlag, mode)
+                if modeButton then modeButton.Text = mode end
+                function item:SetMode(value, silent)
+                    local nextMode = normalizeMode(value)
+                    if not nextMode or nextMode == mode then return end
+                    setActive(false, silent, item:Get()); down = false; mode = nextMode
+                    setFlag(window, opts.ModeFlag, mode)
+                    if modeButton then modeButton.Text = mode end
+                    if not silent then callback(opts.ModeChanged, mode) end
+                end
                 local originalSet = item.Set
                 function item:Set(value, silent)
                     if typeof(value) ~= "EnumItem" or value.EnumType ~= Enum.KeyCode then return end
+                    if value ~= self:Get() then setActive(false, silent, self:Get()); down = false end
                     originalSet(self, value, silent)
                 end
-                local capturing = false
+                local function cancelCapture()
+                    if not capturing then return end
+                    capturing = false; window._capturingKey = false; keyButton.Text = inputName(item:Get())
+                end
                 bind(window, keyButton.MouseButton1Click, function()
                     if window._capturingKey then return end
-                    capturing = true; window._capturingKey = true; keyButton.Text = "..."
+                    closePopup(); capturing = true; window._capturingKey = true; keyButton.Text = "..."
                 end)
+                bind(window, gui:GetPropertyChangedSignal("Enabled"), function() if not gui.Enabled then cancelCapture() end end)
+                if modeButton then
+                    bind(window, modeButton.MouseButton1Click, function()
+                        if window._popup and window._popup.anchor == modeButton then closePopup(); return end
+                        closePopup()
+                        local unit = scale.Scale
+                        local popup = { anchor = modeButton, width = 140 * unit, height = 110 * unit,
+                            placement = "center", connections = {} }
+                        popup.frame = create("Frame", { Name = "KeybindModePopup", Size = UDim2.fromOffset(popup.width, popup.height),
+                            BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.18, BorderSizePixel = 0 }, popupLayer)
+                        corner(popup.frame, 15 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
+                        window._popup = popup
+                        local function track(signal, fn) table.insert(popup.connections, signal:Connect(fn)) end
+                        track(modeButton:GetPropertyChangedSignal("AbsolutePosition"), function() updatePopupPosition(popup) end)
+                        track(modeButton:GetPropertyChangedSignal("AbsoluteSize"), closePopup)
+                        for index, choice in ipairs({ "Toggle", "Hold", "Press" }) do
+                            local option = button(popup.frame, choice, UDim2.fromOffset(126 * unit, 32 * unit), theme.control)
+                            option.Name = "KeybindModeOption"; option.Position = UDim2.fromOffset(7 * unit, (7 + (index - 1) * 32) * unit)
+                            option.TextSize = 15 * unit; option.BackgroundTransparency = 1
+                            option.TextColor3 = mode == choice and theme.text or theme.muted
+                            track(option.MouseEnter, function() TweenService:Create(option, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 0.82 }):Play() end)
+                            track(option.MouseLeave, function() TweenService:Create(option, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play() end)
+                            track(option.MouseButton1Click, function() item:SetMode(choice); closePopup() end)
+                        end
+                        updatePopupPosition(popup)
+                        local appear = create("UIScale", { Scale = 0.96 }, popup.frame)
+                        TweenService:Create(appear, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+                    end)
+                end
                 bind(window, UserInputService.InputBegan, function(input, processed)
                     if capturing then
                         if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
@@ -1202,8 +1352,26 @@ function Library:CreateWindow(options)
                         task.defer(function() if window._lastCapturedInput == input then window._lastCapturedInput = nil end end)
                         if input.KeyCode == Enum.KeyCode.Escape then item:Set(Enum.KeyCode.Unknown) else item:Set(input.KeyCode) end
                     elseif not processed and not window._capturingKey and window._lastCapturedInput ~= input and input.KeyCode ~= Enum.KeyCode.Unknown and input.KeyCode == item:Get() then
-                        callback(opts.Callback, input.KeyCode)
+                        local focused = false
+                        if type(UserInputService.GetFocusedTextBox) == "function" then focused = UserInputService:GetFocusedTextBox() ~= nil end
+                        if focused then return end
+                        if mode == "Press" then callback(opts.Callback, input.KeyCode)
+                        elseif not down then
+                            down = true
+                            if mode == "Hold" then setActive(true, false, input.KeyCode)
+                            else setActive(not active, false, input.KeyCode) end
+                        end
                     end
+                end)
+                bind(window, UserInputService.InputEnded, function(input)
+                    if input.KeyCode == item:Get() then
+                        down = false
+                        if mode == "Hold" then setActive(false, false, input.KeyCode) end
+                    end
+                end)
+                bind(window, UserInputService.WindowFocusReleased, function()
+                    down = false
+                    if mode == "Hold" then setActive(false, false, item:Get()) end
                 end)
                 return item
             end

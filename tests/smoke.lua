@@ -107,7 +107,7 @@ function methods:GetPropertyChangedSignal(name)
 end
 function methods:Destroy() self._destroyed = true end
 function methods:CaptureFocus() self._focused = true end
-local eventNames = { InputBegan = true, InputChanged = true, InputEnded = true, MouseButton1Click = true, FocusLost = true, MouseEnter = true, MouseLeave = true }
+local eventNames = { InputBegan = true, InputChanged = true, InputEnded = true, MouseButton1Click = true, FocusLost = true, MouseEnter = true, MouseLeave = true, WindowFocusReleased = true }
 local instanceMeta = {
     __index = function(self, key)
         if methods[key] then return methods[key] end
@@ -293,11 +293,14 @@ sliderValue.TextBounds = { X = 40, Y = 12 }
 assert(sliderValue.Size.X.Offset == 52 and sliderHit.Size.X.Offset == 70)
 slider:Set(50); assert(slider:Get() == 10)
 slider:Set(-5); assert(slider:Get() == 0)
+sliderValue.Text = "9"; sliderValue.FocusLost:Fire(); assert(slider:Get() == 10)
+sliderValue.Text = "invalid"; sliderValue.FocusLost:Fire(); assert(slider:Get() == 10 and tonumber(sliderValue.Text) == 10)
 local dropdown = section:Dropdown({ Flag = "d", Items = { "A", "B" }, Default = "B" })
 assert(dropdown:Get() == "B")
 local trigger
 for _, object in ipairs(instances) do if object.Name == "DropdownButton" then trigger = object end end
 assert(trigger and trigger.Position.X.Scale == 1 and trigger.Position.X.Offset == -134 and trigger.Size.X.Offset == 134)
+trigger.AbsolutePosition = { X = 300, Y = 100 }; trigger.AbsoluteSize = { X = 134, Y = 24 }
 assert(section._entries[1].object.Size.Y.Offset == 24)
 assert(not section._entries[1].separator.Visible and section._entries[2].separator.Visible)
 local controlLabel
@@ -306,6 +309,8 @@ assert(controlLabel and controlLabel.TextSize == 16)
 trigger.MouseButton1Click:Fire()
 assert(window._popup and window._popup.frame.Name == "DropdownPopup")
 assert(window._popup.frame.Parent.Name == "PopupLayer")
+assert(window._popup.width == 140 and window._popup.height == 78)
+assert(window._popup.frame.Position.X.Offset == 297 and window._popup.frame.Position.Y.Offset == 73)
 assert(section._entries[3].object == trigger.Parent) -- dropdown stays one row
 local popup = window._popup
 local options = popup.frame._children
@@ -346,8 +351,11 @@ assert(toggleRowHit); toggleRowHit.MouseButton1Click:Fire(); assert(tintToggle:G
 toggleRowHit.MouseButton1Click:Fire(); assert(tintToggle:Get() == false)
 local swatch
 for _, object in ipairs(instances) do if object.Name == "ColorSwatch" then swatch = object end end
-assert(swatch and swatch.Size.X.Offset == 16 and swatch.Size.Y.Offset == 16); swatch.MouseButton1Click:Fire()
+assert(swatch and swatch.Size.X.Offset == 16 and swatch.Size.Y.Offset == 16)
+swatch.AbsolutePosition = { X = 150, Y = 120 }; swatch.AbsoluteSize = { X = 16, Y = 16 }
+swatch.MouseButton1Click:Fire()
 assert(window._popup and window._popup.frame.Name == "ColorPickerPopup")
+assert(window._popup.frame.Position.X.Offset == 173 and window._popup.frame.Position.Y.Offset == 120)
 local picker = window._popup.frame
 assert(picker.Size.X.Offset == 265 and picker.Size.Y.Offset == 345)
 local sv, hue, opacity = picker:FindFirstChild("SaturationValue"), picker:FindFirstChild("HueBar"), picker:FindFirstChild("OpacityBar")
@@ -414,6 +422,27 @@ local dropdownRowHit = dropdownRow:FindFirstChild("DropdownRowHit")
 assert(dropdownRowHit); dropdownRowHit.MouseButton1Click:Fire(); assert(window._popup)
 dropdownRowHit.MouseButton1Click:Fire(); assert(not window._popup)
 tintDropdown:SetColor(Color3.fromRGB(1, 2, 3)); assert(math.floor(window.Flags.model_color.B * 255 + 0.5) == 3)
+local multiCallbacks, lastMulti = 0, nil
+local multi = section:MultiDropdown({ Name = "Hitboxes", Flag = "multi", Items = { "Head", "Chest", "Legs" }, Default = { "Chest" },
+    Callback = function(v) multiCallbacks = multiCallbacks + 1; lastMulti = v end })
+assert(#multi:Get() == 1 and multi:Get()[1] == "Chest" and window.Flags.multi[1] == "Chest")
+local detached = multi:Get(); detached[1] = "Legs"; assert(multi:Get()[1] == "Chest")
+window.Flags.multi[1] = "Head"; assert(multi:Get()[1] == "Chest")
+multi:Set({ "Legs", "Head", "Head", "invalid" }); assert(multiCallbacks == 1 and #multi:Get() == 2 and multi:Get()[1] == "Head")
+lastMulti[1] = "modified"; assert(multi:Get()[1] == "Head")
+local multiRow = section._entries[#section._entries].object
+local multiButton = multiRow:FindFirstChild("DropdownButton"); multiButton.MouseButton1Click:Fire()
+assert(window._popup and window._popup.frame.Name == "DropdownPopup")
+local multiScroll
+for _, child in ipairs(window._popup.frame:GetChildren()) do if child:IsA("ScrollingFrame") then multiScroll = child end end
+local multiOptions = {}
+for _, child in ipairs(multiScroll:GetChildren()) do if child.Name == "DropdownOption" then table.insert(multiOptions, child) end end
+assert(#multiOptions == 3)
+multiOptions[1].MouseButton1Click:Fire(); assert(window._popup and #multi:Get() == 1 and multi:Get()[1] == "Legs")
+multiOptions[2].MouseButton1Click:Fire(); assert(window._popup and #multi:Get() == 2 and multi:Get()[1] == "Chest")
+multiButton.MouseButton1Click:Fire(); assert(not window._popup)
+multi:Refresh({ "Legs", "Feet" }); assert(#multi:Get() == 1 and multi:Get()[1] == "Legs")
+multi:Set({}); assert(#multi:Get() == 0)
 local textbox = section:Textbox({ Flag = "text", Default = "abc" })
 textbox:Set(42); assert(textbox:Get() == "42" and window.Flags.text == "42")
 local color = section:Colorpicker({ Name = "Tint", Flag = "tint", Default = Color3.fromRGB(10, 20, 30), Alpha = 0.8, AlphaFlag = "tint_alpha" })
@@ -449,6 +478,30 @@ input.InputBegan:Fire({ KeyCode = Enum.KeyCode.F }, false); assert(hits == 1)
 keybind:Set(Enum.KeyCode.G)
 input.InputBegan:Fire({ KeyCode = Enum.KeyCode.F }, false); assert(hits == 1)
 input.InputBegan:Fire({ KeyCode = Enum.KeyCode.G }, false); assert(hits == 2)
+local stateEvents, lastState, modeEvents = 0, nil, 0
+local modalKey = section:Keybind({ Name = "Mode key", Default = Enum.KeyCode.X, Mode = "Toggle", ActiveFlag = "active", ModeFlag = "mode",
+    Callback = function(_, active) stateEvents = stateEvents + 1; lastState = active end,
+    ModeChanged = function() modeEvents = modeEvents + 1 end })
+assert(modalKey:GetMode() == "Toggle" and not modalKey:IsActive() and window.Flags.mode == "Toggle" and window.Flags.active == false)
+local press = { KeyCode = Enum.KeyCode.X, UserInputType = Enum.UserInputType.Keyboard }
+input.InputBegan:Fire(press, false); assert(modalKey:IsActive() and lastState == true and stateEvents == 1)
+input.InputBegan:Fire(press, false); assert(stateEvents == 1)
+input.InputEnded:Fire(press); input.InputBegan:Fire(press, false); assert(not modalKey:IsActive() and stateEvents == 2)
+input.InputEnded:Fire(press)
+local keyRow = section._entries[#section._entries].object
+local modeButton = keyRow:FindFirstChild("KeybindMode"); modeButton.MouseButton1Click:Fire()
+assert(window._popup.frame.Name == "KeybindModePopup")
+local holdChoice
+for _, child in ipairs(window._popup.frame:GetChildren()) do if child.Name == "KeybindModeOption" and child.Text == "Hold" then holdChoice = child end end
+assert(holdChoice); holdChoice.MouseButton1Click:Fire()
+assert(modalKey:GetMode() == "Hold" and window.Flags.mode == "Hold" and modeEvents == 1 and not window._popup)
+input.InputBegan:Fire(press, false); assert(modalKey:IsActive() and lastState == true)
+input.InputEnded:Fire(press); assert(not modalKey:IsActive() and lastState == false)
+input.InputBegan:Fire(press, false); assert(modalKey:IsActive())
+input.WindowFocusReleased:Fire(); assert(not modalKey:IsActive() and lastState == false)
+local keyButton = keyRow:FindFirstChild("KeybindButton"); keyButton.MouseButton1Click:Fire(); assert(window._capturingKey)
+window:SetVisible(false); assert(not window._capturingKey and keyButton.Text == "X")
+window:SetVisible(true)
 input.InputBegan:Fire({ KeyCode = Enum.KeyCode.RightShift }, false); assert(window.Gui.Enabled == false)
 input.InputBegan:Fire({ KeyCode = Enum.KeyCode.RightShift }, false); assert(window.Gui.Enabled == true)
 window:Destroy(); window:Destroy()

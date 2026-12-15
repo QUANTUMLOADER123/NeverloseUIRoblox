@@ -34,7 +34,7 @@ Main:Slider({ Name = "Field of View", Flag = "fov", Min = 0, Max = 180, Default 
 
 local Selection = Rage:CreateSection({ Name = "Selection", Side = "Left" })
 Selection:Dropdown({ Name = "Prefer", Flag = "prefer", Items = { "Damage", "Accuracy", "Safety" }, Default = "Damage", Callback = changed("Prefer") })
-Selection:Dropdown({ Name = "Hitboxes", Flag = "hitboxes", Items = { "Head", "Chest", "Stomach" }, Default = "Head", Callback = changed("Hitboxes") })
+Selection:MultiDropdown({ Name = "Hitboxes", Flag = "hitboxes", Items = { "Head", "Chest", "Stomach" }, Default = { "Head" }, Callback = function(values) print("Hitboxes", table.concat(values, ", ")) end })
 Selection:Slider({ Name = "Hit Chance", Flag = "hit_chance", Min = 0, Max = 100, Default = 45, Suffix = "%", Callback = changed("Hit Chance") })
 Selection:Slider({ Name = "Min Damage", Flag = "min_damage", Min = 0, Max = 100, Default = 25, Callback = changed("Min Damage") })
 Selection:Toggle({ Name = "Quick Stop", Flag = "quick_stop", Default = true, Callback = changed("Quick Stop") })
@@ -99,7 +99,8 @@ View:Colorpicker({ Name = "Accent Color", Flag = "visual_color", Default = Color
 View:Slider({ Name = "Opacity", Flag = "opacity", Min = 0, Max = 100, Default = 80, Suffix = "%", Callback = changed("Opacity") })
 local Demo = World:CreateSection({ Name = "Controls", Side = "Right" })
 Demo:Textbox({ Name = "Profile name", Flag = "profile", Default = "Default", Callback = function(value) Window:SetProfile(value) end })
-Demo:Keybind({ Name = "Action key", Flag = "action_key", Default = Enum.KeyCode.F, Callback = changed("Key pressed"), Changed = changed("Key changed") })
+Demo:Keybind({ Name = "Action key", Flag = "action_key", Default = Enum.KeyCode.F, Mode = "Toggle", ActiveFlag = "action_active",
+    Callback = function(key, active) print("Action", key, active) end, Changed = changed("Key changed") })
 Demo:Button({ Name = "Print flags", Callback = function() for name, value in pairs(Window.Flags) do print(name, value) end end })
 
 local Inventory = Window:CreateTab({ Name = "Inventory", Icon = "layers" })
