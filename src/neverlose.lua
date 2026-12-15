@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "4.1.0", Flags = {} }
+local Library = { Version = "4.1.1", Flags = {} }
 -- Port of the unit-scale geometry in menu_core.h and players_ui.h. Roblox
 -- UIScale scales this coordinate system as a whole. Font metrics are from
 -- the supplied NotoSans-Regular.ttf at 13px/10px (FreeType: 18px/14px).
@@ -63,13 +63,10 @@ end
 local regularFont = makeFont(Enum.FontWeight.Regular)
 local mediumFont = makeFont(Enum.FontWeight.Medium)
 local semiboldFont = makeFont(Enum.FontWeight.SemiBold)
--- Roblox TextSize describes the full font bounding height, whereas the
--- original FreeType code sets the em size. The bundled faces' head-table
--- bounds are 2705/2048 em for Regular and 1461/1000 em for Medium/SemiBold.
--- Converting avoids rendering the same nominal 13px font several pixels too
--- small in Roblox. Different cloud-font revisions can still rasterize differently.
-local function fontPixels(emSize, weight)
-    return math.floor(emSize * (weight == "medium" and 1.461 or weight == "semibold" and 1.461 or 2705 / 2048) + 0.5)
+-- Use the nominal text sizes in the Roblox client. Scaling by the font's
+-- bounding box made the visible text much larger than the reference.
+local function fontPixels(emSize)
+    return emSize
 end
 
 -- FreeType NotoSans-Regular advances, 13px, from the supplied source font.
@@ -393,6 +390,10 @@ local referenceLogo = {
 
 local function referenceIcon(object, glyph)
     local width, height, left, advance = glyph[1], glyph[2], glyph[3], glyph[4]
+    -- Pixel runs must share one rounded origin; fractional per-run placement
+    -- blurs or distorts these small bitmap icons in Roblox's rasterizer.
+    local originX = math.floor((object.Size.X.Offset - advance) / 2 + 0.5) + left
+    local originY = math.floor((object.Size.Y.Offset - height) / 2 + 0.5)
     local pixels = {}
     for y = 0, height - 1 do
         local row = glyph[5 + y]
@@ -407,7 +408,7 @@ local function referenceIcon(object, glyph)
             local to = math.min(x, advance - left)
             if alpha > 0 and to > from then
                 local pixel = create("Frame", { Name = "ReferenceGlyphPixel", BorderSizePixel = 0,
-                    Position = UDim2.new(0.5, left + from - advance / 2, 0.5, y - height / 2),
+                    Position = UDim2.fromOffset(originX + from, originY + y),
                     Size = UDim2.fromOffset(to - from, 1), BackgroundColor3 = object.ImageColor3,
                     BackgroundTransparency = 1 - alpha / 255 }, object)
                 table.insert(pixels, { pixel, alpha / 255 })
@@ -841,10 +842,16 @@ function Library:CreateWindow(options)
     local intensity = tonumber(options.BlurIntensity)
     if intensity == nil and tonumber(options.BlurSize) then intensity = tonumber(options.BlurSize) / 12 end
     intensity = math.clamp(intensity or 1, 0, 1)
-    -- Prefer Roblox's native backdrop blur where the Studio beta is enabled.
-    -- Instance creation is feature-detected: in current live clients it can be
-    -- unavailable, and the fallback only blurs the 3D scene, not ScreenGuis.
-    if options.Blur ~= false and intensity > 0 and options.BlurMode ~= "Acrylic" then
+    -- UIBlur is currently a Studio beta. Some live clients may recognise the
+    -- class without rendering the beta feature, so successful Instance.new by
+    -- itself is not proof that it works. Try it automatically only in Studio;
+    -- BlurMode = "Native" lets callers opt in elsewhere when it is released.
+    local preferNative = options.BlurMode == "Native"
+    if options.BlurMode == nil then
+        local ok, inStudio = pcall(function() return RunService:IsStudio() end)
+        preferNative = ok and inStudio
+    end
+    if options.Blur ~= false and intensity > 0 and preferNative then
         local native
         local ok = pcall(function()
             native = Instance.new("UIBlur")
@@ -953,24 +960,17 @@ function Library:CreateWindow(options)
         local pos, size = anchor.AbsolutePosition, anchor.AbsoluteSize
         local layerPos, layerSize = popupLayer.AbsolutePosition, popupLayer.AbsoluteSize
         local anchorX, anchorY = pos.X - layerPos.X, pos.Y - layerPos.Y
-        local x, y
-        if popup.placement == "right" then
-            local gap = popup.gap or 7
-            x, y = anchorX + size.X + gap, anchorY
-            if not popup.noFlip and x + popup.width > layerSize.X - 4 and anchorX - popup.width - gap >= 4 then
-                x = anchorX - popup.width - gap
-            end
-        elseif popup.placement == "right-quarter" then
-            local gap = popup.gap or 7
-            x, y = anchorX + size.X + gap, anchorY + size.Y * 0.5 - popup.height * 0.25
-        elseif popup.placement == "center" then
-            x = anchorX + (size.X - popup.width) * 0.5
-            y = anchorY + (size.Y - popup.height) * 0.5
-        else
-            x, y = anchorX, anchorY + size.Y + 5
-            if y + popup.height > layerSize.Y then y = anchorY - popup.height - 5 end
-        end
+        local gap = popup.gap or 5
         local margin = popup.referenceFit and 0 or 4
+        local x = anchorX
+        local y = anchorY + size.Y + gap
+        -- Prefer below the triggering control. Only flip above when it does
+        -- not fit below and there is more room above the control.
+        local availableBelow = layerSize.Y - margin - (anchorY + size.Y + gap)
+        local availableAbove = anchorY - gap - margin
+        if popup.height > availableBelow and availableAbove > availableBelow then
+            y = anchorY - popup.height - gap
+        end
         x = math.clamp(x, margin, math.max(margin, layerSize.X - popup.width - margin))
         y = math.clamp(y, margin, math.max(margin, layerSize.Y - popup.height - margin))
         if popup.referenceFit then x, y = math.floor(x), math.floor(y) end
@@ -1048,11 +1048,11 @@ function Library:CreateWindow(options)
     local profile = create("Frame", { Position = UDim2.fromOffset(16, 14), Size = UDim2.fromOffset(125, 32), BackgroundColor3 = theme.background, BorderSizePixel = 0 }, header)
     corner(profile, 5); profile.BackgroundTransparency = 0.42
     local profileStroke = stroke(profile); profileStroke.Transparency = 0.72
-    local saveIcon = icon(profile, "save", UDim2.fromOffset(14, 14), theme.text); saveIcon.Position = UDim2.fromOffset(10, 9)
+    local saveIcon = icon(profile, "save", UDim2.fromOffset(14, 14), theme.text); saveIcon.Position = UDim2.fromOffset(10, 10)
     create("Frame", { Position = UDim2.fromOffset(33, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = theme.border, BackgroundTransparency = 0.5, BorderSizePixel = 0 }, profile)
     local profileText = label(profile, options.Profile or "Default", UDim2.new(1, -68, 1, 0), theme.text)
     profileText.Position = UDim2.fromOffset(43, 0); profileText.TextSize = fontPixels(13)
-    local profileArrow = icon(profile, "chevron-down", UDim2.fromOffset(13, 13), theme.muted); profileArrow.Position = UDim2.new(1, -20, 0.5, -6)
+    local profileArrow = icon(profile, "chevron-down", UDim2.fromOffset(13, 13), theme.muted); profileArrow.Position = UDim2.new(1, -20, 0.5, -5.5)
     local scope = create("Frame", { Position = UDim2.fromOffset(199, 14), Size = UDim2.fromOffset(78, 32), BackgroundColor3 = theme.background, BorderSizePixel = 0 }, header)
     corner(scope, 5); stroke(scope)
     scope.Visible = options.ShowScope ~= false
@@ -1265,11 +1265,11 @@ function Library:CreateWindow(options)
     -- 245px SV square, 8px hue/opacity bars, and editable footer.
     -- Components live in the unscaled popup layer, so all offsets use unit.
     window._savedColors = {}
-    local function openColorPicker(anchor, getColor, setColor, getAlpha, setAlpha, presetColors, playersStyle)
+    local function openColorPicker(anchor, getColor, setColor, getAlpha, setAlpha, presetColors)
         if window._popup and window._popup.anchor == anchor then closePopup(); return end
         closePopup()
         local unit = scale.Scale
-        local popup = { anchor = anchor, width = 265 * unit, height = 345 * unit, placement = "right", gap = 7 * unit, referenceFit = true, noFlip = playersStyle, connections = {} }
+        local popup = { anchor = anchor, width = 265 * unit, height = 345 * unit, placement = "below", gap = 5 * unit, referenceFit = true, connections = {} }
         popup.frame = create("Frame", { Name = "ColorPickerPopup", Size = UDim2.fromOffset(popup.width, popup.height),
             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.18, BorderSizePixel = 0 }, popupLayer)
         corner(popup.frame, 15 * unit)
@@ -1289,9 +1289,11 @@ function Library:CreateWindow(options)
         end
         local sv = tile("SaturationValue", 10, 10, 245, 245)
         sv.ClipsDescendants = true; corner(sv, 8 * unit)
-        local white = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0 }, sv)
+        local white = create("Frame", { Name = "SVWhite", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0 }, sv)
+        corner(white, 8 * unit)
         gradient(white, { Transparency = NumberSequence.new(0, 1) })
-        local black = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(0, 0, 0), BorderSizePixel = 0 }, sv)
+        local black = create("Frame", { Name = "SVBlack", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(0, 0, 0), BorderSizePixel = 0 }, sv)
+        corner(black, 8 * unit)
         gradient(black, { Rotation = 90, Transparency = NumberSequence.new(1, 0) })
         local svMarker = create("Frame", { Name = "SVMarker", AnchorPoint = Vector2.new(0.5, 0.5),
             Size = offset(16, 16), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, ZIndex = 2 }, popup.frame)
@@ -1300,6 +1302,9 @@ function Library:CreateWindow(options)
             Size = offset(12, 12), BorderSizePixel = 0, ZIndex = 3 }, svMarker)
         corner(svMarkerColor, 6 * unit)
         local hue = tile("HueBar", 10, 267, 245, 8); corner(hue, 4 * unit)
+        -- UIGradient multiplies its colours by the parent's BackgroundColor3.
+        -- A dark control background makes the entire hue spectrum look dim.
+        hue.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
         gradient(hue, { Color = ColorSequence.new({
             ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
             ColorSequenceKeypoint.new(1 / 6, Color3.fromRGB(255, 255, 0)),
@@ -1320,7 +1325,7 @@ function Library:CreateWindow(options)
         for i = 0, 61 do
             for j = 0, 1 do
                 create("Frame", { Position = offset(i * 4, j * 4), Size = offset(4, 4),
-                    BackgroundColor3 = (i + j) % 2 == 0 and Color3.fromRGB(155, 155, 155) or Color3.fromRGB(90, 90, 90), BorderSizePixel = 0 }, opacity)
+                    BackgroundColor3 = (i + j) % 2 == 0 and Color3.fromRGB(224, 224, 224) or Color3.fromRGB(255, 255, 255), BorderSizePixel = 0 }, opacity)
             end
         end
         local alphaColor = create("Frame", { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0 }, opacity)
@@ -1529,7 +1534,7 @@ function Library:CreateWindow(options)
         closePopup(); resetBindings(false)
         local unit, selected = scale.Scale, 1
         local popup = { anchor = anchor, width = 250 * unit, height = 205 * unit,
-            placement = "right", gap = 7 * unit, kind = "BindingEditor", connections = {} }
+            placement = "below", gap = 5 * unit, kind = "BindingEditor", connections = {} }
         popup.frame = create("Frame", { Name = "BindingEditor", Size = UDim2.fromOffset(popup.width, popup.height),
             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.08, BorderSizePixel = 0 }, popupLayer)
         corner(popup.frame, 15 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
@@ -1687,7 +1692,7 @@ function Library:CreateWindow(options)
         end
         local navIcon = icon(navButton, requestedIcon, UDim2.fromOffset(15, 15), theme.text)
         navIcon.Name = "NavigationIcon"
-        navIcon.Position = UDim2.fromOffset(10, 8); navIcon.ImageTransparency = 0.4
+        navIcon.Position = UDim2.new(0, 10, 0.5, -6.5); navIcon.ImageTransparency = 0.4
         local navText = label(navButton, tab.Name, UDim2.new(1, -43, 1, 0), theme.text)
         navText.Position = UDim2.fromOffset(35, 0); navText.TextSize = fontPixels(13, "medium"); navText.FontFace = mediumFont; navText.TextTransparency = 0.4
         if parentTab and not parentTab._expanded then navText.TextTransparency = 1; navIcon.ImageTransparency = 1 end
@@ -1832,15 +1837,15 @@ function Library:CreateWindow(options)
             padding(heading, 0, 3, 0, 22)
             heading.BackgroundTransparency = 0.5; heading.BackgroundColor3 = Color3.fromRGB(35, 37, 39); corner(heading, 5)
             local headingIcon = icon(holder, "user", UDim2.fromOffset(13, 13), accent)
-            headingIcon.Position = UDim2.new(0.5, -70, 0, 5)
+            headingIcon.Position = UDim2.new(0.5, -70, 0, 6.5)
             -- Reference toolbar decorations; these are not game features.
             local teammateIcon = icon(holder, "preview-teammate", UDim2.fromOffset(14, 14), theme.text)
-            teammateIcon.Position = UDim2.new(0.5, 16, 0, 5)
+            teammateIcon.Position = UDim2.new(0.5, 16, 0, 6)
             create("Frame", { Position = UDim2.new(0.5, 39, 0, 5), Size = UDim2.fromOffset(1, 14), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, holder)
             local configureIcon = icon(holder, "settings", UDim2.fromOffset(14, 14), theme.text)
-            configureIcon.Position = UDim2.new(0.5, 48, 0, 5)
+            configureIcon.Position = UDim2.new(0.5, 48, 0, 6)
             local expandIcon = icon(holder, "preview-universal", UDim2.fromOffset(14, 14), theme.text)
-            expandIcon.Position = UDim2.new(0.5, 72, 0, 5)
+            expandIcon.Position = UDim2.new(0.5, 72, 0, 6)
             local scene = create("ViewportFrame", { Name = "Viewport", Position = UDim2.new(0, 50, 0, 90),
                 Size = UDim2.new(1, -95, 1, -130), BackgroundTransparency = 1, BorderSizePixel = 0,
                 Ambient = Color3.fromRGB(185, 185, 195), LightColor = Color3.fromRGB(255, 255, 255),
@@ -2056,8 +2061,7 @@ function Library:CreateWindow(options)
                 bind(window, swatch.MouseButton1Click, function()
                     if item._enabled == false then return end
                     openColorPicker(swatch, function() return item:GetColor() end, function(v) item:SetColor(v) end,
-                        function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors,
-                        tab.Name == "Players" and tab._parent and tab._parent.Name == "Visuals")
+                        function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors)
                 end)
             end
             local function control(flag, initial, render, fn)
@@ -2256,7 +2260,7 @@ function Library:CreateWindow(options)
                 local selectedLabel = label(selectButton, "", UDim2.new(1, -26, 1, 0), theme.muted)
                 selectedLabel.Position = UDim2.fromOffset(6, 0); selectedLabel.TextSize = fontPixels(13); selectedLabel.TextColor3 = Color3.fromRGB(189, 189, 194)
                 local arrow = icon(selectButton, "chevron-down", UDim2.fromOffset(11, 11), Color3.fromRGB(189, 189, 194))
-                arrow.Position = UDim2.new(1, -17, 0.5, -5.5)
+                arrow.Position = UDim2.new(1, -17, 0.5, -4.5)
                 local function copy(t)
                     local result = {}; for _, v in ipairs(t) do table.insert(result, v) end; return result
                 end
@@ -2349,8 +2353,7 @@ function Library:CreateWindow(options)
                         CanvasSize = UDim2.fromOffset(0, fullHeight) }, frame)
                     padding(scroll, 7 * uiScale, 7 * uiScale, 7 * uiScale, 7 * uiScale); list(scroll, 0)
                     local popup = { frame = frame, anchor = selectButton, width = width, height = height,
-                        positionAnchor = playersStyle and multi and container or nil,
-                        placement = playersStyle and multi and "right-quarter" or "center", gap = 7 * uiScale,
+                        placement = "below", gap = 5 * uiScale,
                         referenceFit = true, connections = {} }
                     window._popup = popup
                     local function track(signal, fn) table.insert(popup.connections, signal:Connect(fn)) end
@@ -2438,8 +2441,7 @@ function Library:CreateWindow(options)
                 bind(window, swatch.MouseButton1Click, function()
                     if item._enabled == false then return end
                     openColorPicker(swatch, function() return item:Get() end, function(v) item:Set(v) end,
-                        function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors,
-                        tab.Name == "Players" and tab._parent and tab._parent.Name == "Visuals")
+                        function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors)
                 end)
                 return installState(item, container, opts)
             end
@@ -2513,7 +2515,7 @@ function Library:CreateWindow(options)
                         closePopup()
                         local unit = scale.Scale
                         local popup = { anchor = modeButton, width = 140 * unit, height = 110 * unit,
-                            placement = "center", connections = {} }
+                            placement = "below", gap = 5 * unit, connections = {} }
                         popup.frame = create("Frame", { Name = "KeybindModePopup", Size = UDim2.fromOffset(popup.width, popup.height),
                             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.18, BorderSizePixel = 0 }, popupLayer)
                         corner(popup.frame, 15 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765

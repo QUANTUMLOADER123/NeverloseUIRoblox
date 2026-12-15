@@ -143,7 +143,8 @@ local camera = Instance.new("Camera")
 camera.ViewportSize = { X = 1920, Y = 1080 }
 camera.CFrame = { XVector = Vector3.new(1,0,0), YVector = Vector3.new(0,1,0), ZVector = Vector3.new(0,0,1) }
 camera.ScreenPointToRay = function(_, x, y) return { Origin = Vector3.new(x,y,0), Direction = Vector3.new(0,0,-1) } end
-local runService = { RenderStepped = signal() }
+local runService = { RenderStepped = signal(), studio = false }
+function runService:IsStudio() return self.studio end
 workspace = Instance.new("Workspace")
 workspace.CurrentCamera = camera
 local tweenService = { deferred = false, pending = {} }
@@ -229,7 +230,14 @@ local logoFrame = sidebar and sidebar:FindFirstChild("Logo")
 local referenceLogoFrame = logoFrame and logoFrame:FindFirstChild("ReferenceLogo")
 assert(referenceLogoFrame and referenceLogoFrame.Size.X.Offset == 23 and referenceLogoFrame:FindFirstChild("ReferenceLogoPixel"))
 local parent = window:CreateTab({ Name = "Visuals" })
-assert(parent._navText.TextSize == 19 and parent._navIcon.Image == "")
+assert(parent._navText.TextSize == 13 and parent._navIcon.Image == "")
+assert(parent._navIcon.Position.Y.Scale == 0.5 and parent._navIcon.Position.Y.Offset == -6.5)
+for _, pixel in ipairs(parent._navIcon:GetChildren()) do
+    if pixel.Name == "ReferenceGlyphPixel" then
+        assert(pixel.Position.X.Scale == 0 and pixel.Position.Y.Scale == 0)
+        assert(pixel.Position.X.Offset % 1 == 0 and pixel.Position.Y.Offset % 1 == 0)
+    end
+end
 local glyphPixel = parent._navIcon:FindFirstChild("ReferenceGlyphPixel")
 assert(glyphPixel and glyphPixel:IsA("Frame"))
 local glyphTint = Color3.fromRGB(30, 160, 230)
@@ -315,7 +323,7 @@ local playerRow = playerSection._entries[#playerSection._entries].object
 local playerButton = playerRow:FindFirstChild("DropdownButton")
 playerButton.AbsolutePosition = { X = 300, Y = 100 }; playerButton.AbsoluteSize = { X = 134, Y = 24 }
 playerButton.MouseButton1Click:Fire()
-assert(window._popup.width == 134 and window._popup.height == 78 and window._popup.placement == "center")
+assert(window._popup.width == 134 and window._popup.height == 78 and window._popup.placement == "below")
 local playerScroll = window._popup.frame:FindFirstChildOfClass("ScrollingFrame")
 local playerOption
 for _, child in ipairs(playerScroll:GetChildren()) do if child.Name == "DropdownOption" then playerOption = child; break end end
@@ -323,15 +331,15 @@ local playerCaption, playerMark
 for _, child in ipairs(playerOption:GetChildren()) do
     if child:IsA("TextLabel") then playerCaption = child elseif child:IsA("ImageLabel") then playerMark = child end
 end
-assert(playerCaption.TextSize == 17 and playerCaption.Position.X.Offset == 12 and not playerMark.Visible)
+assert(playerCaption.TextSize == 13 and playerCaption.Position.X.Offset == 12 and not playerMark.Visible)
 window._closePopup()
 playerSection:MultiDropdown({ Name = "Flags", Items = { "Visible", "Hidden" } })
 local multiPlayerRow = playerSection._entries[#playerSection._entries].object
 multiPlayerRow.AbsolutePosition = { X = 200, Y = 100 }; multiPlayerRow.AbsoluteSize = { X = 268, Y = 24 }
 local playerMultiButton = multiPlayerRow:FindFirstChild("DropdownButton")
-playerMultiButton.AbsoluteSize = { X = 134, Y = 24 }; playerMultiButton.MouseButton1Click:Fire()
-assert(window._popup.placement == "right-quarter" and window._popup.frame.Position.X.Offset == 475)
-assert(window._popup.frame.Position.Y.Offset == 92)
+playerMultiButton.AbsolutePosition = { X = 300, Y = 100 }; playerMultiButton.AbsoluteSize = { X = 134, Y = 24 }; playerMultiButton.MouseButton1Click:Fire()
+assert(window._popup.placement == "below" and window._popup.frame.Position.X.Offset == 300)
+assert(window._popup.frame.Position.Y.Offset == 129)
 window._closePopup()
 end
 tab:Select()
@@ -383,12 +391,12 @@ assert(section._entries[1].object.Size.Y.Offset == 24)
 assert(not section._entries[1].separator.Visible and section._entries[2].separator.Visible)
 local controlLabel
 for _, child in ipairs(section._entries[1].object:GetChildren()) do if child:IsA("TextLabel") then controlLabel = child end end
-assert(controlLabel and controlLabel.TextSize == 17)
+assert(controlLabel and controlLabel.TextSize == 13)
 trigger.MouseButton1Click:Fire()
 assert(window._popup and window._popup.frame.Name == "DropdownPopup")
 assert(window._popup.frame.Parent.Name == "PopupLayer")
 assert(window._popup.width == 140 and window._popup.height == 78)
-assert(window._popup.frame.Position.X.Offset == 297 and window._popup.frame.Position.Y.Offset == 73)
+assert(window._popup.frame.Position.X.Offset == 300 and window._popup.frame.Position.Y.Offset == 129)
 assert(section._entries[3].object == trigger.Parent) -- dropdown stays one row
 local popup = window._popup
 local options = popup.frame._children
@@ -399,6 +407,12 @@ local firstOption
 for _, child in ipairs(scroll._children) do if child:IsA("TextButton") then firstOption = child; break end end
 assert(firstOption); firstOption.MouseButton1Click:Fire()
 assert(dropdown:Get() == "A" and window._popup == nil and popup.frame._destroyed)
+-- At the bottom edge, the popup flips above instead of leaving the screen.
+trigger.AbsolutePosition = { X = 300, Y = 570 }
+trigger.MouseButton1Click:Fire()
+assert(window._popup.frame.Position.Y.Offset == 487)
+window._closePopup()
+trigger.AbsolutePosition = { X = 300, Y = 100 }
 dropdown:Set("B")
 trigger.MouseButton1Click:Fire(); assert(window._popup)
 window:SetVisible(false); assert(window._popup == nil and window.Blur.Enabled == false and window._blurGlass.Transparency == 1)
@@ -433,12 +447,15 @@ assert(swatch and swatch.Size.X.Offset == 16 and swatch.Size.Y.Offset == 16)
 swatch.AbsolutePosition = { X = 150, Y = 120 }; swatch.AbsoluteSize = { X = 16, Y = 16 }
 swatch.MouseButton1Click:Fire()
 assert(window._popup and window._popup.frame.Name == "ColorPickerPopup")
-assert(window._popup.frame.Position.X.Offset == 173 and window._popup.frame.Position.Y.Offset == 120)
+assert(window._popup.frame.Position.X.Offset == 150 and window._popup.frame.Position.Y.Offset == 141)
 local picker = window._popup.frame
 assert(picker.Size.X.Offset == 265 and picker.Size.Y.Offset == 345)
 local sv, hue, opacity = picker:FindFirstChild("SaturationValue"), picker:FindFirstChild("HueBar"), picker:FindFirstChild("OpacityBar")
 local hex, alphaField = picker:FindFirstChild("HexInput"), picker:FindFirstChild("OpacityInput")
 assert(sv and sv.Size.X.Offset == 245 and sv.Size.Y.Offset == 245 and hue.Position.Y.Offset == 267 and opacity.Position.Y.Offset == 287)
+assert(sv:FindFirstChild("SVWhite"):FindFirstChildOfClass("UICorner"))
+assert(sv:FindFirstChild("SVBlack"):FindFirstChildOfClass("UICorner"))
+assert(hue.BackgroundColor3.R == 1 and hue.BackgroundColor3.G == 1 and hue.BackgroundColor3.B == 1)
 assert(picker:FindFirstChild("SVMarker").Size.X.Offset == 16 and picker:FindFirstChild("HueMarker").Size.Y.Offset == 20)
 assert(picker:FindFirstChild("OpacityMarker").Size.X.Offset == 14)
 assert(hex.Text == "#6496C8FF" and alphaField.Text == "100%")
@@ -806,12 +823,20 @@ tweenService.deferred = false; tweenService.pending = {}
 noBlurWindow:Destroy()
 do
 nativeBlurSupported = true
+local liveWindow = Library:CreateWindow({ BlurIntensity = 1 })
+assert(liveWindow.BlurMode == "Acrylic")
+liveWindow:Destroy()
+runService.studio = true
 local nativeWindow = Library:CreateWindow({ BlurIntensity = 0.5 })
 assert(nativeWindow.BlurMode == "Native" and nativeWindow.Blur:IsA("UIBlur") and nativeWindow.Blur.Parent == nativeWindow.Root)
 assert(nativeWindow.Blur.Strength == Enum.UIBlurStrength.Medium and #nativeWindow._blurPieces == 0)
 nativeWindow:SetVisible(false); assert(not nativeWindow.Blur.Enabled)
 nativeWindow:SetVisible(true); assert(nativeWindow.Blur.Enabled)
 nativeWindow:Destroy(); assert(nativeWindow.Blur._destroyed)
+runService.studio = false
+local forcedNative = Library:CreateWindow({ BlurMode = "Native" })
+assert(forcedNative.BlurMode == "Native")
+forcedNative:Destroy()
 local forcedAcrylic = Library:CreateWindow({ BlurMode = "Acrylic" })
 assert(forcedAcrylic.BlurMode == "Acrylic" and forcedAcrylic.Blur:IsA("DepthOfFieldEffect"))
 forcedAcrylic:Destroy()
