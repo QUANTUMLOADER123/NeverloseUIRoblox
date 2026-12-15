@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "4.1.3", Flags = {} }
+local Library = { Version = "4.1.4", Flags = {} }
 -- Port of the unit-scale geometry in menu_core.h and players_ui.h. Roblox
 -- UIScale scales this coordinate system as a whole. Font metrics are from
 -- the supplied NotoSans-Regular.ttf at 13px/10px (FreeType: 18px/14px).
@@ -62,10 +62,11 @@ local function makeFont(weight)
 end
 local mediumFont = makeFont(Enum.FontWeight.Medium)
 local semiboldFont = makeFont(Enum.FontWeight.SemiBold)
--- Use the nominal text sizes in the Roblox client. Scaling by the font's
--- bounding box made the visible text much larger than the reference.
+-- Roblox TextSize and FreeType's em size use different metrics. A modest
+-- adjustment makes the 13px reference text closer in width without restoring
+-- the earlier, oversized 17-19px labels.
 local function fontPixels(emSize)
-    return emSize
+    return math.floor(emSize * 1.15 + 0.5)
 end
 
 -- FreeType NotoSans-Regular advances, 13px, from the supplied source font.
@@ -828,10 +829,27 @@ function Library:CreateWindow(options)
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 100 })
     parentGui(gui)
     window.Gui = gui
+    -- Draw exterior-only rounded shadow rings behind the window. A separate
+    -- sibling keeps the translucent window interior from being darkened.
+    local shadow = create("Frame", { Name = "WindowShadow", AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(reference.width, reference.height),
+        BackgroundTransparency = 1, BorderSizePixel = 0 }, gui)
+    for i = 1, 9 do
+        local ring = create("Frame", { Name = "ShadowRing", Position = UDim2.fromOffset(-i, -i),
+            Size = UDim2.new(1, 2 * i, 1, 2 * i), BackgroundTransparency = 1, BorderSizePixel = 0 }, shadow)
+        corner(ring, 16 + i)
+        local edge = stroke(ring, Color3.fromRGB(0, 0, 0))
+        local t = math.clamp((i + 0.5 + 9) / 18, 0, 1)
+        edge.Transparency = 1 - 0.8 * (1 - t * t * (3 - 2 * t))
+    end
+    local shadowScale = create("UIScale", { Scale = 1 }, shadow)
     local root = create("Frame", { Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(reference.width, reference.height),
         BackgroundColor3 = theme.background, BackgroundTransparency = 0.14, BorderSizePixel = 0, Active = true }, gui)
     window.Root = root
+    window._shadow = shadow
+    bind(window, root:GetPropertyChangedSignal("Position"), function() shadow.Position = root.Position end)
+    bind(window, root:GetPropertyChangedSignal("Visible"), function() shadow.Visible = root.Visible end)
     corner(root, 16)
     -- Fluent's acrylic technique: a nearly transparent glass mesh projected
     -- behind this window, combined with near-only depth of field. This is not a
@@ -980,7 +998,9 @@ function Library:CreateWindow(options)
         local camera = workspace.CurrentCamera
         if camera then
             local viewport = camera.ViewportSize
-            scale.Scale = math.min(1, math.max(0.25, math.min((viewport.X - 20) / 800, (viewport.Y - 20) / 613)))
+            local size = math.min(1, math.max(0.25, math.min((viewport.X - 20) / 800, (viewport.Y - 20) / 613)))
+            scale.Scale = size
+            shadowScale.Scale = size
         end
     end
     updateScale()
@@ -1260,15 +1280,14 @@ function Library:CreateWindow(options)
     end
     bind(window, search:GetPropertyChangedSignal("Text"), applySearch)
 
-    -- Port of HudColorPicker's basic single-color layout: 265px wide,
-    -- 245px SV square, 8px hue/opacity bars, and editable footer.
+    -- 245px SV square with hue on the right, opacity below and editable footer.
     -- Components live in the unscaled popup layer, so all offsets use unit.
     window._savedColors = {}
     local function openColorPicker(anchor, getColor, setColor, getAlpha, setAlpha, presetColors)
         if window._popup and window._popup.anchor == anchor then closePopup(); return end
         closePopup()
         local unit = scale.Scale
-        local popup = { anchor = anchor, width = 265 * unit, height = 345 * unit, placement = "below", gap = 5 * unit, referenceFit = true, connections = {} }
+        local popup = { anchor = anchor, width = 283 * unit, height = 325 * unit, placement = "below", gap = 5 * unit, referenceFit = true, connections = {} }
         popup.frame = create("Frame", { Name = "ColorPickerPopup", Size = UDim2.fromOffset(popup.width, popup.height),
             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.18, BorderSizePixel = 0 }, popupLayer)
         corner(popup.frame, 15 * unit)
@@ -1300,11 +1319,11 @@ function Library:CreateWindow(options)
         local svMarkerColor = create("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
             Size = offset(12, 12), BorderSizePixel = 0, ZIndex = 3 }, svMarker)
         corner(svMarkerColor, 6 * unit)
-        local hue = tile("HueBar", 10, 267, 245, 8); corner(hue, 4 * unit)
+        local hue = tile("HueBar", 265, 10, 8, 245); corner(hue, 4 * unit)
         -- UIGradient multiplies its colours by the parent's BackgroundColor3.
         -- A dark control background makes the entire hue spectrum look dim.
         hue.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-        gradient(hue, { Color = ColorSequence.new({
+        gradient(hue, { Rotation = 90, Color = ColorSequence.new({
             ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
             ColorSequenceKeypoint.new(1 / 6, Color3.fromRGB(255, 255, 0)),
             ColorSequenceKeypoint.new(2 / 6, Color3.fromRGB(0, 255, 0)),
@@ -1314,12 +1333,12 @@ function Library:CreateWindow(options)
             ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
         }) })
         local hueMarker = create("Frame", { Name = "HueMarker", AnchorPoint = Vector2.new(0.5, 0.5),
-            Size = offset(12, 20), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, ZIndex = 2 }, popup.frame)
+            Size = offset(20, 12), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, ZIndex = 2 }, popup.frame)
         corner(hueMarker, 8 * unit)
         local hueMarkerColor = create("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-            Size = offset(6, 14), BorderSizePixel = 0, ZIndex = 3 }, hueMarker)
+            Size = offset(14, 6), BorderSizePixel = 0, ZIndex = 3 }, hueMarker)
         corner(hueMarkerColor, 8 * unit)
-        local opacity = tile("OpacityBar", 10, 287, 245, 8)
+        local opacity = tile("OpacityBar", 10, 267, 245, 8)
         opacity.BackgroundColor3 = Color3.fromRGB(110, 110, 110); opacity.ClipsDescendants = true; corner(opacity, 4 * unit)
         for i = 0, 61 do
             for j = 0, 1 do
@@ -1332,28 +1351,43 @@ function Library:CreateWindow(options)
         local opacityMarker = create("Frame", { Name = "OpacityMarker", AnchorPoint = Vector2.new(0.5, 0.5),
             Size = offset(14, 14), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, ZIndex = 2 }, popup.frame)
         corner(opacityMarker, 7 * unit)
-        create("Frame", { Position = offset(10, 302), Size = offset(245, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, popup.frame)
+        create("Frame", { Position = offset(10, 282), Size = offset(245, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, popup.frame)
         local formatButton = button(popup.frame, "HEX", offset(49, 23), theme.control)
-        formatButton.Name = "ColorFormat"; formatButton.Position = offset(10, 312); formatButton.TextSize = 14 * unit
-        local hex = create("TextBox", { Name = "HexInput", Position = offset(62, 312), Size = offset(119, 23),
+        formatButton.Name = "ColorFormat"; formatButton.Position = offset(10, 292); formatButton.TextSize = 14 * unit
+        local hex = create("TextBox", { Name = "HexInput", Position = offset(62, 292), Size = offset(119, 23),
             BackgroundColor3 = theme.control, BorderSizePixel = 0, TextColor3 = theme.text, TextSize = 14 * unit,
             Text = "", ClearTextOnFocus = false }, popup.frame); corner(hex, 6 * unit)
         local components = {}
         for i = 1, 3 do
-            local box = create("TextBox", { Name = "ColorComponent" .. i, Position = offset(62 + (i - 1) * 40, 312), Size = offset(37, 23),
+            local box = create("TextBox", { Name = "ColorComponent" .. i, Position = offset(62 + (i - 1) * 40, 292), Size = offset(37, 23),
                 BackgroundColor3 = theme.control, BorderSizePixel = 0, TextColor3 = theme.text, TextSize = 14 * unit,
                 Text = "", ClearTextOnFocus = false, Visible = false }, popup.frame)
             corner(box, 6 * unit); components[i] = box
         end
-        local alphaField = create("TextBox", { Name = "OpacityInput", Position = offset(184, 312), Size = offset(45, 23),
+        local alphaField = create("TextBox", { Name = "OpacityInput", Position = offset(184, 292), Size = offset(45, 23),
             BackgroundColor3 = theme.control, BorderSizePixel = 0, TextColor3 = theme.text, TextSize = 14 * unit,
             Text = "", ClearTextOnFocus = false }, popup.frame); corner(alphaField, 6 * unit)
         local save = button(popup.frame, "+", offset(23, 23), theme.control)
-        save.Name = "SaveColor"; save.Position = offset(232, 312); save.TextSize = 16 * unit
-        local savedLayer = create("Frame", { Name = "SavedColors", Position = offset(10, 350), Size = offset(245, 1), BackgroundTransparency = 1 }, popup.frame)
-        local formatMenu = create("Frame", { Name = "ColorFormatMenu", Position = offset(10, 239), Size = offset(68, 69),
+        save.Name = "SaveColor"; save.Position = offset(232, 292); save.TextSize = 16 * unit
+        local savedLayer = create("Frame", { Name = "SavedColors", Position = offset(10, 330), Size = offset(245, 1), BackgroundTransparency = 1 }, popup.frame)
+        local formatMenu = create("Frame", { Name = "ColorFormatMenu", Position = offset(10, 219), Size = offset(68, 69),
             BackgroundColor3 = theme.control, BorderSizePixel = 0, Visible = false, ZIndex = 3 }, popup.frame); corner(formatMenu, 6 * unit)
         local function byte(x) return math.floor(math.clamp(x, 0, 1) * 255 + 0.5) end
+        local markerTweens, markerTargets = {}, {}
+        local function moveMarker(key, marker, x, y)
+            local previous = markerTargets[key]
+            if previous and previous.x == x and previous.y == y then return end
+            markerTargets[key] = { x = x, y = y }
+            if markerTweens[key] then markerTweens[key]:Cancel(); markerTweens[key] = nil end
+            local position = offset(x, y)
+            if not previous then
+                marker.Position = position
+            else
+                local motion = TweenService:Create(marker, TweenInfo.new(0.09, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = position })
+                markerTweens[key] = motion
+                motion:Play()
+            end
+        end
         local function refresh()
             if window._popup ~= popup then return end
             local nextColor = getColor()
@@ -1362,8 +1396,9 @@ function Library:CreateWindow(options)
             sat, val, color, alpha = ns, nv, nextColor, getAlpha()
             sv.BackgroundColor3 = Color3.fromHSV(h, 1, 1); alphaColor.BackgroundColor3 = color
             svMarkerColor.BackgroundColor3 = color; hueMarkerColor.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
-            svMarker.Position = offset(10 + math.clamp(245 * sat, 2, 243), 10 + math.clamp(245 * (1 - val), 2, 243))
-            hueMarker.Position = offset(10 + 245 * h, 271); opacityMarker.Position = offset(10 + math.clamp(245 * alpha, 2, 243), 291)
+            moveMarker("sv", svMarker, 10 + math.clamp(245 * sat, 2, 243), 10 + math.clamp(245 * (1 - val), 2, 243))
+            moveMarker("hue", hueMarker, 269, 10 + 245 * h)
+            moveMarker("alpha", opacityMarker, 10 + math.clamp(245 * alpha, 2, 243), 271)
             hex.Text = string.format("#%02X%02X%02X%02X", byte(color.R), byte(color.G), byte(color.B), byte(alpha))
             alphaField.Text = format == "HEX" and (tostring(math.floor(alpha * 100 + 0.5)) .. "%") or tostring(byte(alpha))
             local vals = format == "HSV" and { h, sat, val } or { color.R, color.G, color.B }
@@ -1414,7 +1449,8 @@ function Library:CreateWindow(options)
                 sat, val = x, 1 - math.clamp((input.Position.Y - p.Y) / size.Y, 0, 1)
                 setColor(Color3.fromHSV(h, sat, val))
             elseif dragKind == "Hue" then
-                h = math.min(x, 0.9999); setColor(Color3.fromHSV(h, sat, val))
+                h = math.min(math.clamp((input.Position.Y - p.Y) / size.Y, 0, 1), 0.9999)
+                setColor(Color3.fromHSV(h, sat, val))
             else setAlpha(x) end
             refresh()
         end
@@ -1441,7 +1477,7 @@ function Library:CreateWindow(options)
             for i = #window._savedColors, 1, -1 do if #choices < 27 then table.insert(choices, window._savedColors[i]) end end
             local rows = math.ceil(#choices / 9)
             savedLayer.Size = offset(245, rows * 27)
-            popup.height = (345 + (rows > 0 and 8 + 27 * rows or 0)) * unit
+            popup.height = (325 + (rows > 0 and 8 + 27 * rows or 0)) * unit
             popup.frame.Size = UDim2.fromOffset(popup.width, popup.height)
             for i, saved in ipairs(choices) do
                 local chip = button(savedLayer, "", offset(20, 20), saved.color)
@@ -1451,7 +1487,10 @@ function Library:CreateWindow(options)
             end
             updatePopupPosition(popup)
         end
-        popup.cleanup = function() for _, conn in ipairs(savedConnections) do conn:Disconnect() end end
+        popup.cleanup = function()
+            for _, conn in ipairs(savedConnections) do conn:Disconnect() end
+            for _, motion in pairs(markerTweens) do motion:Cancel() end
+        end
         track(save.MouseButton1Click, function()
             table.insert(window._savedColors, { color = getColor(), alpha = getAlpha() })
             if #window._savedColors > 27 then table.remove(window._savedColors, 1) end

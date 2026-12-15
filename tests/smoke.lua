@@ -217,6 +217,29 @@ workspace.CurrentCamera = camera
 runService.RenderStepped:Fire()
 assert(window.Blur.Enabled and window._blurGlass.Parent == camera)
 assert(window.Root.Size.X.Offset == 800 and window.Root.Size.Y.Offset == 613)
+do
+local shadow = window._shadow
+assert(shadow and shadow.Parent == window.Gui and shadow.BackgroundTransparency == 1)
+local shadowRings = 0
+for _, child in ipairs(shadow:GetChildren()) do
+    if child.Name == "ShadowRing" then
+        shadowRings = shadowRings + 1
+        assert(child.BackgroundTransparency == 1 and child:FindFirstChildOfClass("UIStroke"))
+    end
+end
+assert(shadowRings == 9)
+local originalPosition = window.Root.Position
+window.Root.Position = UDim2.new(0.5, 25, 0.5, 17)
+assert(shadow.Position == window.Root.Position)
+window.Root.Position = originalPosition
+window.Root.Visible = false; assert(not shadow.Visible)
+window.Root.Visible = true; assert(shadow.Visible)
+camera.ViewportSize = { X = 420, Y = 400 }
+assert(math.abs(shadow:FindFirstChildOfClass("UIScale").Scale - 0.5) < 0.00001)
+assert(math.abs(window.Root:FindFirstChildOfClass("UIScale").Scale - 0.5) < 0.00001)
+camera.ViewportSize = { X = 1920, Y = 1080 }
+assert(shadow:FindFirstChildOfClass("UIScale").Scale == 1)
+end
 local contentSurface = window.Root:FindFirstChild("ContentSurface")
 assert(contentSurface and math.abs(contentSurface.BackgroundTransparency - (1 - 0.63 * 0.7)) < 0.0001)
 assert(window.Root.BackgroundColor3.R == 5/255 and window.Root.BackgroundTransparency == 0.14)
@@ -232,7 +255,7 @@ local logoFrame = sidebar and sidebar:FindFirstChild("Logo")
 local referenceLogoFrame = logoFrame and logoFrame:FindFirstChild("ReferenceLogo")
 assert(referenceLogoFrame and referenceLogoFrame.Size.X.Offset == 23 and referenceLogoFrame:FindFirstChild("ReferenceLogoPixel"))
 local parent = window:CreateTab({ Name = "Visuals" })
-assert(parent._navText.TextSize == 13 and parent._navIcon.Image == "")
+assert(parent._navText.TextSize == 15 and parent._navIcon.Image == "")
 assert(parent._navIcon.Position.Y.Scale == 0.5 and parent._navIcon.Position.Y.Offset == -6.5)
 for _, pixel in ipairs(parent._navIcon:GetChildren()) do
     if pixel.Name == "ReferenceGlyphPixel" then
@@ -333,7 +356,7 @@ local playerCaption, playerMark
 for _, child in ipairs(playerOption:GetChildren()) do
     if child:IsA("TextLabel") then playerCaption = child elseif child:IsA("ImageLabel") then playerMark = child end
 end
-assert(playerCaption.TextSize == 13 and playerCaption.FontFace.Weight == Enum.FontWeight.Medium and playerCaption.Position.X.Offset == 12 and not playerMark.Visible)
+assert(playerCaption.TextSize == 15 and playerCaption.FontFace.Weight == Enum.FontWeight.Medium and playerCaption.Position.X.Offset == 12 and not playerMark.Visible)
 window._closePopup()
 playerSection:MultiDropdown({ Name = "Flags", Items = { "Visible", "Hidden" } })
 local multiPlayerRow = playerSection._entries[#playerSection._entries].object
@@ -393,7 +416,7 @@ assert(section._entries[1].object.Size.Y.Offset == 24)
 assert(not section._entries[1].separator.Visible and section._entries[2].separator.Visible)
 local controlLabel
 for _, child in ipairs(section._entries[1].object:GetChildren()) do if child:IsA("TextLabel") then controlLabel = child end end
-assert(controlLabel and controlLabel.TextSize == 13 and controlLabel.FontFace.Weight == Enum.FontWeight.Medium)
+assert(controlLabel and controlLabel.TextSize == 15 and controlLabel.FontFace.Weight == Enum.FontWeight.Medium)
 trigger.MouseButton1Click:Fire()
 assert(window._popup and window._popup.frame.Name == "DropdownPopup")
 assert(window._popup.frame.Parent.Name == "PopupLayer")
@@ -451,14 +474,16 @@ swatch.MouseButton1Click:Fire()
 assert(window._popup and window._popup.frame.Name == "ColorPickerPopup")
 assert(window._popup.frame.Position.X.Offset == 150 and window._popup.frame.Position.Y.Offset == 141)
 local picker = window._popup.frame
-assert(picker.Size.X.Offset == 265 and picker.Size.Y.Offset == 345)
+assert(picker.Size.X.Offset == 283 and picker.Size.Y.Offset == 325)
 local sv, hue, opacity = picker:FindFirstChild("SaturationValue"), picker:FindFirstChild("HueBar"), picker:FindFirstChild("OpacityBar")
 local hex, alphaField = picker:FindFirstChild("HexInput"), picker:FindFirstChild("OpacityInput")
-assert(sv and sv.Size.X.Offset == 245 and sv.Size.Y.Offset == 245 and hue.Position.Y.Offset == 267 and opacity.Position.Y.Offset == 287)
+assert(sv and sv.Size.X.Offset == 245 and sv.Size.Y.Offset == 245 and hue.Position.X.Offset == 265 and hue.Position.Y.Offset == 10 and hue.Size.X.Offset == 8 and hue.Size.Y.Offset == 245 and opacity.Position.Y.Offset == 267)
 assert(sv:FindFirstChild("SVWhite"):FindFirstChildOfClass("UICorner"))
 assert(sv:FindFirstChild("SVBlack"):FindFirstChildOfClass("UICorner"))
 assert(hue.BackgroundColor3.R == 1 and hue.BackgroundColor3.G == 1 and hue.BackgroundColor3.B == 1)
-assert(picker:FindFirstChild("SVMarker").Size.X.Offset == 16 and picker:FindFirstChild("HueMarker").Size.Y.Offset == 20)
+assert(hue:FindFirstChildOfClass("UIGradient").Rotation == 90)
+assert(picker:FindFirstChild("HueMarker").Position.X.Offset == 269)
+assert(picker:FindFirstChild("SVMarker").Size.X.Offset == 16 and picker:FindFirstChild("HueMarker").Size.X.Offset == 20)
 assert(picker:FindFirstChild("OpacityMarker").Size.X.Offset == 14)
 assert(hex.Text == "#6496C8FF" and alphaField.Text == "100%")
 hex.Text = "#FF000080"; hex.FocusLost:Fire()
@@ -475,10 +500,23 @@ local touch = { UserInputType = Enum.UserInputType.Touch, Position = { X = 222.5
 sv.InputBegan:Fire(touch); assert(math.abs(tintToggle:GetColor().R - 0.5) < 0.00001)
 touch.Position = { X = 345, Y = 100 }; input.InputChanged:Fire(touch); input.InputEnded:Fire(touch)
 assert(math.abs(tintToggle:GetColor().R - 1) < 0.00001)
-hue.AbsolutePosition = { X = 100, Y = 200 }; hue.AbsoluteSize = { X = 245, Y = 8 }
-local hueTouch = { UserInputType = Enum.UserInputType.Touch, Position = { X = 100 + 245 / 3, Y = 204 } }
+hue.AbsolutePosition = { X = 100, Y = 200 }; hue.AbsoluteSize = { X = 8, Y = 245 }
+local hueTouch = { UserInputType = Enum.UserInputType.Touch, Position = { X = 104, Y = 200 + 245 / 3 } }
 hue.InputBegan:Fire(hueTouch); input.InputEnded:Fire(hueTouch)
 assert(tintToggle:GetColor().G > 0.99 and tintToggle:GetColor().R < 0.01)
+-- Retargeting a marker cancels the previous tween while values update immediately.
+do
+tweenService.deferred = true; tweenService.pending = {}
+touch.Position = { X = 200, Y = 200 }; sv.InputBegan:Fire(touch)
+local markerMotion = tweenService.pending[#tweenService.pending]
+assert(markerMotion and markerMotion.object == picker:FindFirstChild("SVMarker"))
+touch.Position = { X = 300, Y = 120 }; input.InputChanged:Fire(touch)
+local markerMotion2 = tweenService.pending[#tweenService.pending]
+assert(markerMotion.cancelled and markerMotion2 ~= markerMotion)
+assert(math.abs(tintToggle:GetColor().G - (1 - 20/245)) < 0.00001)
+input.InputEnded:Fire(touch)
+markerMotion2:Finish(); tweenService.deferred = false; tweenService.pending = {}
+end
 local formatButton, formatMenu = picker:FindFirstChild("ColorFormat"), picker:FindFirstChild("ColorFormatMenu")
 formatButton.MouseButton1Click:Fire(); assert(formatMenu.Visible)
 local rgb
@@ -496,14 +534,21 @@ assert(tintToggle:GetColor().B > 0.99 and tintToggle:GetColor().R < 0.01)
 formatButton.MouseButton1Click:Fire(); rgb.MouseButton1Click:Fire()
 r.Text = "12"; g.Text = "34"; b.Text = "56"; r.FocusLost:Fire()
 local saveButton = picker:FindFirstChild("SaveColor"); saveButton.MouseButton1Click:Fire()
-assert(picker.Size.Y.Offset == 380)
+assert(picker.Size.Y.Offset == 360)
 local savedLayer = picker:FindFirstChild("SavedColors")
 assert(savedLayer.Size.Y.Offset == 27)
 local saved
 for _, item in ipairs(savedLayer:GetChildren()) do if item.Name == "SavedColor" and not item._destroyed then saved = item end end
 assert(saved); tintToggle:SetColor(Color3.fromRGB(0,0,0)); tintToggle:SetAlpha(1)
 saved.MouseButton1Click:Fire(); assert(math.floor(tintToggle:GetColor().B * 255 + 0.5) == 56 and tintToggle:GetAlpha() == 0.25)
-swatch.MouseButton1Click:Fire(); assert(not window._popup and picker._destroyed)
+do
+    tweenService.deferred = true; tweenService.pending = {}
+    touch.Position = { X = 220, Y = 140 }; sv.InputBegan:Fire(touch)
+    local motionOnClose = tweenService.pending[#tweenService.pending]
+    swatch.MouseButton1Click:Fire(); assert(not window._popup and picker._destroyed)
+    assert(motionOnClose and motionOnClose.cancelled)
+    tweenService.deferred = false; tweenService.pending = {}
+end
 local eventsAfterClose = colorEvents
 input.InputChanged:Fire({ UserInputType = Enum.UserInputType.MouseMovement, Position = { X = 0, Y = 0 } })
 assert(colorEvents == eventsAfterClose)
