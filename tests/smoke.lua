@@ -183,8 +183,14 @@ assert(window.Blur.FarIntensity == 0 and window._blurGlass.Material == Enum.Mate
 runService.RenderStepped:Fire()
 assert(window._blurGlass.Parent == camera and window._blurGlass.Transparency == 0.98)
 local mesh = window._blurGlass:FindFirstChildOfClass("SpecialMesh")
-assert(mesh and math.abs(mesh.Scale.X - (800 - (8 + 1080 * 48 / 2560))) < 0.0001)
-assert(math.abs(mesh.Scale.Y - (600 - (8 + 1080 * 48 / 2560))) < 0.0001)
+assert(mesh and math.abs(mesh.Scale.X - 800) < 0.0001)
+assert(math.abs(mesh.Scale.Y - 568) < 0.0001)
+assert(#window._blurPieces == 9)
+local upperEdge = window._blurPieces[2]
+assert(upperEdge.part.Parent == camera and math.abs(upperEdge.mesh.Scale.X - 768) < 0.0001)
+assert(math.abs(upperEdge.mesh.Scale.Y - 4) < 0.0001 and math.abs(upperEdge.part.CFrame.Position.Y - 2) < 0.0001)
+local lowerEdge = window._blurPieces[6]
+assert(math.abs(lowerEdge.part.CFrame.Position.Y - 598) < 0.0001)
 window.Root.AbsolutePosition = { X = 200, Y = 100 }
 runService.RenderStepped:Fire()
 assert(window._blurGlass.CFrame.Position.X > 200)
@@ -201,6 +207,7 @@ assert(window._blurGlass.Parent == camera)
 workspace.CurrentCamera = nil
 runService.RenderStepped:Fire()
 assert(not window.Blur.Enabled and window._blurGlass.Transparency == 1)
+for _, piece in ipairs(window._blurPieces) do assert(piece.part.Transparency == 1) end
 workspace.CurrentCamera = camera
 runService.RenderStepped:Fire()
 assert(window.Blur.Enabled and window._blurGlass.Parent == camera)
@@ -211,7 +218,18 @@ assert(window.Root.BackgroundColor3.R == 5/255 and window.Root.BackgroundTranspa
 local tab = window:CreateTab({ Name = "Main", Category = "GENERAL" })
 assert(tab._navIcon:IsA("ImageLabel") and tab._navIcon.Image:find("rbxassetid://", 1, true))
 assert(tab._navText.FontFace.Family == "rbxassetid://12187370747" and tab._navText.FontFace.Weight == Enum.FontWeight.Medium)
+local sidebar = window.Root:FindFirstChild("Sidebar")
+local logoFrame = sidebar and sidebar:FindFirstChild("Logo")
+local referenceLogoFrame = logoFrame and logoFrame:FindFirstChild("ReferenceLogo")
+assert(referenceLogoFrame and referenceLogoFrame.Size.X.Offset == 23 and referenceLogoFrame:FindFirstChild("ReferenceLogoPixel"))
 local parent = window:CreateTab({ Name = "Visuals" })
+assert(parent._navText.TextSize == 13 and parent._navIcon.Image == "")
+local glyphPixel = parent._navIcon:FindFirstChild("ReferenceGlyphPixel")
+assert(glyphPixel and glyphPixel:IsA("Frame"))
+local glyphTint = Color3.fromRGB(30, 160, 230)
+parent._navIcon.ImageColor3 = glyphTint; assert(glyphPixel.BackgroundColor3 == glyphTint)
+parent._navIcon.ImageTransparency = 1; assert(glyphPixel.BackgroundTransparency == 1)
+parent._navIcon.ImageTransparency = 0.4
 local later = window:CreateTab({ Name = "Later" })
 local nested = parent:CreateSubTab({ Name = "Players", Icon = "user" })
 local nested2 = parent:CreateSubTab({ Name = "World", Icon = "globe" })
@@ -318,7 +336,7 @@ assert(section._entries[1].object.Size.Y.Offset == 24)
 assert(not section._entries[1].separator.Visible and section._entries[2].separator.Visible)
 local controlLabel
 for _, child in ipairs(section._entries[1].object:GetChildren()) do if child:IsA("TextLabel") then controlLabel = child end end
-assert(controlLabel and controlLabel.TextSize == 16)
+assert(controlLabel and controlLabel.TextSize == 13)
 trigger.MouseButton1Click:Fire()
 assert(window._popup and window._popup.frame.Name == "DropdownPopup")
 assert(window._popup.frame.Parent.Name == "PopupLayer")
@@ -691,6 +709,7 @@ input.InputBegan:Fire({ KeyCode = Enum.KeyCode.RightShift }, false); assert(wind
 window:Destroy(); window:Destroy()
 input.InputBegan:Fire({ KeyCode = Enum.KeyCode.G }, false); assert(hits == 2)
 assert(window.Gui._destroyed and window.Blur._destroyed and window._blurGlass._destroyed and externalBlur.Enabled and not externalBlur._destroyed)
+for _, piece in ipairs(window._blurPieces) do assert(piece.part._destroyed) end
 runService.RenderStepped:Fire()
 local lime = Color3.fromRGB(191, 255, 0)
 local noBlurWindow = Library:CreateWindow({ Blur = false, SearchCollapsed = true, Accent = lime })

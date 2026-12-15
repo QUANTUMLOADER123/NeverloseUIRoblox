@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "3.9.0", Flags = {} }
+local Library = { Version = "4.0.0", Flags = {} }
 -- Port of the unit-scale geometry in menu_core.h and players_ui.h. Roblox
 -- UIScale scales this coordinate system as a whole. Font metrics are from
 -- the supplied NotoSans-Regular.ttf at 13px/10px (FreeType: 18px/14px).
@@ -93,7 +93,7 @@ local function list(object, gap)
 end
 local function label(parent, text, size, color)
     return create("TextLabel", { BackgroundTransparency = 1, Size = size, Text = tostring(text or ""),
-        TextColor3 = color or theme.text, TextSize = 16, Font = Enum.Font.BuilderSans,
+        TextColor3 = color or theme.text, TextSize = 13, Font = Enum.Font.BuilderSans,
         TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, parent)
 end
 local function button(parent, text, size, color)
@@ -103,6 +103,315 @@ local function button(parent, text, size, color)
     corner(object, 4)
     return object
 end
+-- Rasterised from the icon font supplied in OverlayMenu.  Values are FreeType
+-- coverage bytes at 13px (the source menu's default); no external asset IDs or
+-- executor file APIs are needed for these built-in icons.
+local referenceGlyphs = {
+    ["crosshair"] = {13, 14, 0, 13,
+        "00000000000344030000000000",
+        "000000000266ff660200000000",
+        "00000064e8ffffffe761000000",
+        "00008bffd7a5ffa5d8ff870000",
+        "0046ffb30814961309b7fe4100",
+        "00aef612000000000015f8a800",
+        "7ff7ee8900139412008aeff57e",
+        "befefbca0226d62502cbfbfebd",
+        "00c2e804000000000005ebbd00",
+        "0069ff7e000654050082ff6400",
+        "0002c0ff9b6fff6f9dffbc0200",
+        "00000fa9ffffffffffa50e0000",
+        "000000002f9eff9d2e00000000",
+        "000000000010860f0000000000",
+    },
+    ["mouse"] = {10, 14, 0, 10,
+        "00000e412c4234050000",
+        "0061f2ff77b7ffd93600",
+        "46ffffff77b7ffffeb16",
+        "c2ffffff77b7ffffff80",
+        "f3ffffff77b7ffffffb3",
+        "7f7f7f7f3b5b7f7f7f5f",
+        "afafafafafafafafaf83",
+        "ffffffffffffffffffbf",
+        "ffffffffffffffffffbf",
+        "fbffffffffffffffffba",
+        "d0ffffffffffffffff8e",
+        "71fffffffffffffffb33",
+        "02a2fffffffffff96900",
+        "000042839f9d76280000",
+    },
+    ["image"] = {13, 12, 0, 13,
+        "1a7b9090909090909090907a19",
+        "c5ffffffffffffffffffffffc3",
+        "ffe32e5effffffffffffffffff",
+        "ffb3000afdffffffffffffffff",
+        "fffe9dc3ffffffaeecffffffff",
+        "ffffffffffffb6004bffffffff",
+        "fffffffdffee1a00009cffffff",
+        "fffff22e6e590000000de0ffff",
+        "fffe510000000000000041feff",
+        "ffbf000000000000000000c1ff",
+        "ddffd4d0d0d0d0d0d0d0d4ffdc",
+        "42bbd0d0d0d0d0d0d0d0d0bb41",
+    },
+    ["layers"] = {14, 14, 0, 15,
+        "000000000000234c090000000000",
+        "0000000037adfdffeb7f13000000",
+        "00014ac1fffffffffffff5922000",
+        "0bd0fffffffffffffffffffffc7d",
+        "0295f7ffffffffffffffffffdd4e",
+        "00001886efffffffffffcd570400",
+        "0290ed973072e2ffba454fc5d94b",
+        "0cd3fffffdab432f64d7fffffd7f",
+        "00014fc5fffffffffffff7972300",
+        "0051ae573fb2feffed842d859a22",
+        "0ef6ffffdd6b30513199f8ffffa3",
+        "001d8ff3fffff6deffffffd56106",
+        "000000117ce9ffffffc44e010000",
+        "0000000000086591390000000000",
+    },
+    ["sliders-horizontal"] = {12, 12, 0, 11,
+        "1a7b8f8f8f8f8f8f8f8c3e00",
+        "c4fffffffffffffffffffe24",
+        "ffffff7d60ffffffffffff5f",
+        "ffe152110847474748a7ff5f",
+        "ffd02105021717171883ff5f",
+        "ffffff5b3cffffffffffff5f",
+        "fffffffcf9ffbc42f9ffff5f",
+        "ffe6625757572b004db2ff5f",
+        "ffcb1107070703000778ff5f",
+        "ffffffffffff9406efffff5f",
+        "ddfffffffffffeebffffff3c",
+        "42bbcfcfcfcfcfcfcfcc7e00",
+    },
+    ["user"] = {12, 14, 0, 11,
+        "00000000114c270000000000",
+        "00000064fcffffb507000000",
+        "000030feffffffff8a000000",
+        "000078ffffffffffd3000000",
+        "000068ffffffffffc3000000",
+        "00001defffffffff68000000",
+        "00000035cffee77700000000",
+        "00000000000e000000000000",
+        "00002472a1a7a78447000000",
+        "006af7ffffffffffffb10d00",
+        "3efeffffffffffffffff9900",
+        "b9ffffffffffffffffffff17",
+        "ebffffffffffffffffffff4a",
+        "779f9f9f9f9f9f9f9f9f9819",
+    },
+    ["globe"] = {13, 14, 0, 13,
+        "000000000e3c553b0d00000000",
+        "00000f97f4fff5fcf4970f0000",
+        "0021dbffffe221394fdbdb2000",
+        "07ceffcb6fe5bb4b000cb7cc06",
+        "64ffffa1ddbb0c00003b31ee61",
+        "c2fffffff61402006a95318bc1",
+        "ebfffffffb66d789ffa70a58ea",
+        "f3ffffffffd48ec2ffdc0048f2",
+        "d0ffffff980300005dd5a197cf",
+        "80ffffff2000000000006cfd7d",
+        "17ecffff630000000001a2eb16",
+        "0048f9fff2824100109bf94600",
+        "000036dafffff4b7f2d9360000",
+        "0000000147819a814601000000",
+    },
+    ["puzzle"] = {13, 14, 0, 13,
+        "00000000000000075d60604a03",
+        "0000000000000047ffffffffac",
+        "37abc0c0bd22001cb2fcfffffc",
+        "d7ffffffff64000000c3ffffff",
+        "ffffffffffff5d20c1feffffff",
+        "fffffaffffaa182ee6feffedd3",
+        "ffff2879ff4800000092dd0400",
+        "7276011a851300000001080000",
+        "92a8a8a8a51b83630059a72900",
+        "fffffffff932e8dc22d0ff6000",
+        "ffffffcd0800e8ffffffff6000",
+        "ffffffee7109e8ffffffff6000",
+        "cbffffffff48e8ffffffff2a00",
+        "248ba0a09e1a7ba0a09c4e0000",
+    },
+    ["chevron-right"] = {7, 11, 1, 8,
+        "21a21f00000000",
+        "2ffadf1f000000",
+        "004efadf1f0000",
+        "00004efadf1f00",
+        "0000004efadf11",
+        "00000023e7f825",
+        "000023e3f84b00",
+        "0022e2f84b0000",
+        "17e2f84b000000",
+        "38e74a00000000",
+        "00000000000000",
+    },
+    ["chevron-down"] = {11, 7, 0, 11,
+        "0008000000000000000800",
+        "16f88d00000000003ff26b",
+        "01b1ff900000003ff4e925",
+        "0006b2ff91003ff4e92a00",
+        "000006b2ffabf4e92a0000",
+        "00000006b2ffe92a000000",
+        "0000000006732600000000",
+    },
+    ["x"] = {10, 10, 0, 10,
+        "00000000000000000000",
+        "11d15f0000000294aa00",
+        "06d2fe630002a1ff9400",
+        "0015d3fe67a1ffa10200",
+        "000015d3ffffa1020000",
+        "000002a8ffff67000000",
+        "0002a3ffa8d3fe630000",
+        "00a1ffa30215d3fe5f00",
+        "17fea102000015d2d100",
+        "00170000000000061100",
+    },
+    ["search"] = {14, 14, 0, 13,
+        "0000000837502000000000000000",
+        "000377f8ffffffd0300000000000",
+        "00a9ffc8765495f0fa3d00000000",
+        "57ffab0400000035efdc09000000",
+        "b8f608000000000073ff46000000",
+        "eaba0000000000002fff7a000000",
+        "e2c60000000000003bff77000000",
+        "aefc15000000000086ff45000000",
+        "3cfdcd1100000057fcd001000000",
+        "0081ffe9a484c3fcffe121000000",
+        "00004ad1fdfff9a265fae0200000",
+        "000000000b230400004efae02000",
+        "000000000000000000004efad300",
+        "0000000000000000000000436e00",
+    },
+    ["save"] = {12, 12, 0, 11,
+        "1a7b8f8f8f8f8f8d42000000",
+        "c4ffffffffffffffff820000",
+        "ffcd1a0f0f0f0f2df7ff8200",
+        "ff9f000000000000dffffe27",
+        "ffac000000000002ebffff5f",
+        "fffbb9afafafafcaffffff5f",
+        "fffffffffffcffffffffff5f",
+        "ffffffff8c0740f6ffffff5f",
+        "ffffffff1e0000c3ffffff5f",
+        "ffffffff700023f1ffffff5f",
+        "ddffffffffe2faffffffff3c",
+        "42bbcfcfcfcfcfcfcfcc7e00",
+    },
+    ["settings"] = {12, 12, 0, 11,
+        "1a7b909090909090908c3e00",
+        "c5fffffffffffffffffffe24",
+        "fffff6ffffffffffffffff5f",
+        "ffc005de7314141414a0ff60",
+        "fff19afbdeb4b4b4b4ecff60",
+        "ffe46bf4c084848484d7ff60",
+        "ffcd2ae59244444444b5ff60",
+        "fffedbfffdf4f4f4f4ffff60",
+        "ffba00db630000000094ff60",
+        "fff8bafef1d4d4d4d4f9ff60",
+        "ddffffffffffffffffffff3c",
+        "42bbd0d0d0d0d0d0d0cc7e00",
+    },
+    ["preview-teammate"] = {17, 14, 0, 16,
+        "00000000104b2700000000000000000000",
+        "00000061fcffffb5070000000000000000",
+        "00002efeffffffff8a0000000000000000",
+        "000075ffffffffffd40000000000000000",
+        "000066ffffffffffc40000000000000000",
+        "00001cefffffffff690000184c4c4c4402",
+        "00000035d2ffea7a00000072ececece520",
+        "0000000000100100000000000000000000",
+        "00002472a1a8a785470000000000000000",
+        "006af7ffffffffffffb10d000000000000",
+        "3efeffffffffffffffff9a000000000000",
+        "b9ffffffffffffffffffff170000000000",
+        "ecffffffffffffffffffff4b0000000000",
+        "77a0a0a0a0a0a0a0a0a098190000000000",
+    },
+    ["preview-universal"] = {13, 14, 0, 13,
+        "00000000000000002c5f5f5f37",
+        "0000000000000000c5fffffff5",
+        "00000000000000001763f9ffff",
+        "000000000000000023e3f9d8ff",
+        "0000000000000021e2f94c9afa",
+        "0000000000000097f94b002651",
+        "00000000000000142700000000",
+        "00000000020000000000000000",
+        "1d080022db8300000000000000",
+        "ef8e22e1f84300000000000000",
+        "ffbfe1f84b0000000000000000",
+        "fffff94b000000000000000000",
+        "feffffffab0000000000000000",
+        "719f9f9f5c0000000000000000",
+    },
+}
+local referenceLogo = {
+    "000000005abcff24ffffffffffffffffffffffffffffff34000000000000000044aaff14fdfeffebfffffffffffffffeffffff300098ff02d6efff66ffffffffffffffffffffffff0000000000000000000000000000000000000000",
+    "034f855e0e9dfefbffffffffffffffffffffffffffffffeaffffff0703528a51078eedcaeaf6fffffffffffffffffffed6dfe938025fa06d56bbfffeffffffffffffffffffffffff0000000000000000000000000000000000000000",
+    "035188ff0d9dfcffffffffffffffffffffffffffffffffffffffff9703528ad80582d8ffeaf6fffffffffffffffffffe9fbad147025893ff57bcfeffffffffffffffffffffffffff0000000000000000000000000000000000000000",
+    "035188ff0d9dfcfffffffffffffffffffffffffffffffffffffffffc3d7aa5f70582d8ffeaf6fffffffffffffffffffe9fbad147025893ff57bcfeffffffffffffffffffffffffff0000000000000000000000000000000000000000",
+    "035188ff0d9dfcfffffffffffffffffffffffffffffffffffffffffff6f9fbff0582d9ffeaf6fffffffffffffffffffe9fbad147025893ff57bcfeffffffffffffffffffffffffff0000000000000000000000000000000000000000",
+    "035188ff0d9dfcfffffffffffffffffffefffffffdfeffffffffffffffffffffb1e0ffffe9f6fffffffffffffffffffe9fbad147025893ff57bcfeffffffffffffffffffffffffff0000000000000000000000000000000000000000",
+    "035188ff0d9dfcffffffffffffffffffffffffff77c8fffffffffffffffffffffefefffff8fcfffffffffffffffffffe9fbad147025893ff57bcfeffffffffffffffffffffffffff0000000000000000000000000000000000000000",
+    "035188ff0d9dfcfffffffffffffffffffffffeff0497fdffcdebfffffffffffffffffffffffffffffffffffffffffffe9fbad147025893ff57bcfeffffffffffffffffffffffffff0000000000000000000000000000000000000000",
+    "035188ff0d9dfcffffffffffffffffffffffffff0067afff1ea4fffff8fcfffffffffffffffffffffffffffffffffffe9fbad147025893ff57bcfeffffffffffffffffffffffffffffffff11ffffff11ffffff11ffffff11ffffff11",
+    "035188ff0d9dfcfffffffffffffffffffffffffe005089fe0083dcff6ac3fffffffffffffffffffffffffffffffffffe9fbad147025893ff57bcfeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "035188ff0d9dfcffffffffffffffffffffffffff014f8888025792ff0094f8ffc6e9fffffffffffffffffffffffffffe9fbad147025893ff57bcfeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "035188ff0b9dfcffd4eeffffd2edfffffbfdffd703528a0503528adc0264a8ff0b9cffffd2edffffd2edffffe9f7ffe794b3cc40025893ff49b6feffd3edffffd2edffffd2edffffd2edffffd2edffffd2edffffe2f3ffeeffffffd2",
+    "035289ff0172c0ff0172c0fe008def8a0097ff090000000003528a2d035189fa026db8ff0171c0ff0087e4980096ff3403528a1c03548eff0172c0ff0171c0ff0171c0ff0171c0ff0171c0ff0171c0ff017bd0c40097ff4700000000",
+}
+local function referenceIcon(object, glyph)
+    local width, height, left, advance = glyph[1], glyph[2], glyph[3], glyph[4]
+    local pixels = {}
+    for y = 0, height - 1 do
+        local row = glyph[5 + y]
+        local x = 0
+        while x < width do
+            local alpha = tonumber(row:sub(x * 2 + 1, x * 2 + 2), 16)
+            local first = x
+            x = x + 1
+            while x < width and tonumber(row:sub(x * 2 + 1, x * 2 + 2), 16) == alpha do x = x + 1 end
+            -- Fonts::Text clips each glyph to its advance-width box.
+            local from = math.max(first, -left)
+            local to = math.min(x, advance - left)
+            if alpha > 0 and to > from then
+                local pixel = create("Frame", { Name = "ReferenceGlyphPixel", BorderSizePixel = 0,
+                    Position = UDim2.new(0.5, left + from - advance / 2, 0.5, y - height / 2),
+                    Size = UDim2.fromOffset(to - from, 1), BackgroundColor3 = object.ImageColor3,
+                    BackgroundTransparency = 1 - alpha / 255 }, object)
+                table.insert(pixels, { pixel, alpha / 255 })
+            end
+        end
+    end
+    local function update()
+        local opacity = 1 - (object.ImageTransparency or 0)
+        for _, entry in ipairs(pixels) do
+            entry[1].BackgroundColor3 = object.ImageColor3
+            entry[1].BackgroundTransparency = 1 - entry[2] * opacity
+        end
+    end
+    object:GetPropertyChangedSignal("ImageColor3"):Connect(update)
+    object:GetPropertyChangedSignal("ImageTransparency"):Connect(update)
+    update()
+end
+local function renderReferenceLogo(parent)
+    local logo = create("Frame", { Name = "ReferenceLogo", Position = UDim2.fromOffset(6, 11),
+        Size = UDim2.fromOffset(23, 13), BackgroundTransparency = 1, BorderSizePixel = 0 }, parent)
+    for y, row in ipairs(referenceLogo) do
+        local x = 0
+        while x < 23 do
+            local rgba = row:sub(x * 8 + 1, x * 8 + 8)
+            local first = x
+            x = x + 1
+            while x < 23 and row:sub(x * 8 + 1, x * 8 + 8) == rgba do x = x + 1 end
+            local alpha = tonumber(rgba:sub(7, 8), 16)
+            if alpha > 0 then
+                create("Frame", { Name = "ReferenceLogoPixel", BorderSizePixel = 0,
+                    Position = UDim2.fromOffset(first, y - 1), Size = UDim2.fromOffset(x - first, 1),
+                    BackgroundColor3 = Color3.fromRGB(tonumber(rgba:sub(1, 2), 16), tonumber(rgba:sub(3, 4), 16), tonumber(rgba:sub(5, 6), 16)),
+                    BackgroundTransparency = 1 - alpha / 255 }, logo)
+            end
+        end
+    end
+end
+
 -- 48px Lucide sprites (latte-soft/lucide-roblox, MIT; Lucide, ISC).
 -- Only the atlas coordinates used by this library are included.
 local icons = {
@@ -118,15 +427,17 @@ local icons = {
 local defaultTabIcons = { rage = "crosshair", legit = "mouse", visuals = "image", inventory = "layers",
     miscellaneous = "sliders-horizontal", settings = "settings", extensions = "puzzle" }
 local function icon(parent, name, size, color)
-    local data = icons[name]
+    local glyph, data = referenceGlyphs[name], icons[name]
     local image = ""
-    if data then image = "rbxassetid://" .. data[1]
+    if glyph then data = nil
+    elseif data then image = "rbxassetid://" .. data[1]
     elseif type(name) == "number" then image = "rbxassetid://" .. name
     elseif type(name) == "string" and (name:match("^rbxassetid://%d+$") or name:match("^rbxthumb://")) then image = name
     else data = icons["circle-dot"]; image = "rbxassetid://" .. data[1] end
     local object = create("ImageLabel", { BackgroundTransparency = 1, Size = size, Image = image,
         ImageColor3 = color or theme.muted, ScaleType = Enum.ScaleType.Fit }, parent)
-    if data then object.ImageRectSize = Vector2.new(48, 48); object.ImageRectOffset = Vector2.new(data[2], data[3]) end
+    if glyph then referenceIcon(object, glyph)
+    elseif data then object.ImageRectSize = Vector2.new(48, 48); object.ImageRectOffset = Vector2.new(data[2], data[3]) end
     return object
 end
 local function callback(fn, ...)
@@ -492,6 +803,7 @@ function Library:CreateWindow(options)
     -- behind this window, combined with near-only depth of field. This is not a
     -- full-screen BlurEffect. See licenses/fluent-mit.txt for attribution.
     local blur, glass, blurMesh
+    local acrylicPieces = {}
     local intensity = tonumber(options.BlurIntensity)
     if intensity == nil and tonumber(options.BlurSize) then intensity = tonumber(options.BlurSize) / 12 end
     intensity = math.clamp(intensity or 1, 0, 1)
@@ -499,54 +811,76 @@ function Library:CreateWindow(options)
         local ok, err = pcall(function()
             blur = create("DepthOfFieldEffect", { Name = "NeverloseAcrylic", FarIntensity = 0,
                 InFocusRadius = 0.1, NearIntensity = intensity, Enabled = true }, Lighting)
-            glass = create("Part", { Name = "NeverloseAcrylicGlass", Color = Color3.fromRGB(0, 0, 0),
-                Material = Enum.Material.Glass, Size = Vector3.new(1, 1, 0.2), Anchored = true,
-                CanCollide = false, CanTouch = false, CanQuery = false, CastShadow = false,
-                Locked = true, Transparency = 1 })
-            blurMesh = create("SpecialMesh", { MeshType = Enum.MeshType.Brick,
-                Offset = Vector3.new(0, 0, -0.000001) }, glass)
+            -- The source clips blur to a 16px rounded rectangle. A central
+            -- Glass slab plus four bands per edge approximates that mask without
+            -- applying a full-screen BlurEffect; Roblox does not expose the
+            -- source's framebuffer Gaussian blur to a ScreenGui.
+            for i = 1, 9 do
+                local part = create("Part", { Name = i == 1 and "NeverloseAcrylicGlass" or "NeverloseAcrylicEdge",
+                    Color = Color3.fromRGB(0, 0, 0), Material = Enum.Material.Glass,
+                    Size = Vector3.new(1, 1, 0.2), Anchored = true, CanCollide = false,
+                    CanTouch = false, CanQuery = false, CastShadow = false, Locked = true, Transparency = 1 })
+                table.insert(acrylicPieces, { part = part })
+                local mesh = create("SpecialMesh", { MeshType = Enum.MeshType.Brick,
+                    Offset = Vector3.new(0, 0, -0.000001) }, part)
+                acrylicPieces[#acrylicPieces].mesh = mesh
+                if i == 1 then glass, blurMesh = part, mesh end
+            end
         end)
         if not ok then
-            if glass then glass:Destroy(); glass = nil end
+            for _, piece in ipairs(acrylicPieces) do piece.part:Destroy() end
+            acrylicPieces = {}; glass, blurMesh = nil, nil
             if blur then blur:Destroy(); blur = nil end
             warn("[Neverlose UI] acrylic blur unavailable: " .. tostring(err))
         end
     end
-    window.Blur, window._blurGlass = blur, glass
+    window.Blur, window._blurGlass, window._blurPieces = blur, glass, acrylicPieces
+    local function hideAcrylic()
+        for _, piece in ipairs(acrylicPieces) do piece.part.Transparency = 1 end
+    end
     if glass and blur then
         local warned = false
         local function updateAcrylic()
             local camera = workspace.CurrentCamera
             local pos, size = root.AbsolutePosition, root.AbsoluteSize
             if not gui.Enabled or not root.Visible or not camera or camera.ViewportSize.Y <= 0 or size.X <= 0 or size.Y <= 0 then
-                glass.Transparency = 1
-                blur.Enabled = false
+                hideAcrylic(); blur.Enabled = false
                 return
             end
-            if glass.Parent ~= camera then glass.Parent = camera end
             if not blur.Enabled then blur.Enabled = true end
-            -- The inset reduces the fuzzy edge at the rounded corners. This is
-            -- the same viewport-dependent compensation used by Fluent.
-            local inset = 8 + camera.ViewportSize.Y * (48 / 2560)
+            local inset = math.clamp(tonumber(options.BlurInset) or 0, 0, math.max(0, math.min(size.X, size.Y) - 2))
             local left, top = pos.X + inset / 2, pos.Y + inset / 2
-            local right, bottom = pos.X + size.X - inset / 2, pos.Y + size.Y - inset / 2
-            if right <= left or bottom <= top then glass.Transparency = 1; return end
+            local width, height = size.X - inset, size.Y - inset
+            local radius = math.max(0, math.min(16 * size.X / reference.width - inset / 2, width / 2, height / 2))
             local function project(x, y)
                 local ray = camera:ScreenPointToRay(x, y)
                 return ray.Origin + ray.Direction * 0.001
             end
-            local topLeft, topRight, bottomRight = project(left, top), project(right, top), project(right, bottom)
-            local width = (topRight - topLeft).Magnitude
-            local height = (topRight - bottomRight).Magnitude
+            local topLeft, topRight, bottomRight = project(left, top), project(left + width, top), project(left + width, top + height)
+            local horizontal, vertical = topRight - topLeft, bottomRight - topRight
             local frame = camera.CFrame
-            glass.CFrame = CFrame.fromMatrix((topLeft + bottomRight) / 2, frame.XVector, frame.YVector, frame.ZVector)
-            blurMesh.Scale = Vector3.new(width, height, 0)
-            glass.Transparency = 1 - 0.02 * intensity
+            local function place(index, x, y, w, h)
+                local piece = acrylicPieces[index]
+                if piece.part.Parent ~= camera then piece.part.Parent = camera end
+                if w <= 0 or h <= 0 then piece.part.Transparency = 1; return end
+                local center = topLeft + horizontal * ((x + w / 2) / width) + vertical * ((y + h / 2) / height)
+                piece.part.CFrame = CFrame.fromMatrix(center, frame.XVector, frame.YVector, frame.ZVector)
+                piece.mesh.Scale = Vector3.new(horizontal.Magnitude * w / width, vertical.Magnitude * h / height, 0)
+                piece.part.Transparency = 1 - 0.02 * intensity
+            end
+            place(1, 0, radius, width, height - 2 * radius)
+            local band = radius / 4
+            for i = 0, 3 do
+                local y = band * i
+                local cut = radius - math.sqrt(math.max(0, radius * radius - (radius - y) * (radius - y)))
+                place(2 + i, cut, y, width - 2 * cut, band)
+                place(6 + i, cut, height - y - band, width - 2 * cut, band)
+            end
         end
         bind(window, RunService.RenderStepped, function()
             local ok, err = pcall(updateAcrylic)
             if not ok then
-                glass.Transparency = 1; blur.Enabled = false
+                hideAcrylic(); blur.Enabled = false
                 if not warned then warn("[Neverlose UI] acrylic update failed: " .. tostring(err)); warned = true end
             else warned = false end
         end)
@@ -612,23 +946,26 @@ function Library:CreateWindow(options)
         BackgroundTransparency = 1 - 0.63 * 0.7, BorderSizePixel = 0 }, root)
     corner(contentSurface, 16)
     local contentOutline = stroke(contentSurface, Color3.fromRGB(60, 60, 60)); contentOutline.Transparency = 0.765
-    local sidebar = create("Frame", { Size = UDim2.new(0, 170, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0 }, root)
-    local logo = create("Frame", { Position = UDim2.fromOffset(15, 10), Size = UDim2.fromOffset(35, 35), BackgroundColor3 = Color3.fromRGB(9, 25, 44), BorderSizePixel = 0 }, sidebar)
-    corner(logo, 7)
-    local logoText = label(logo, options.LogoText or "NL", UDim2.fromScale(1, 1), Color3.fromRGB(225, 242, 255))
-    logoText.TextXAlignment = Enum.TextXAlignment.Center; logoText.FontFace = semiboldFont; logoText.TextSize = 15
+    local sidebar = create("Frame", { Name = "Sidebar", Size = UDim2.new(0, 170, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0 }, root)
+    local logo = create("Frame", { Name = "Logo", Position = UDim2.fromOffset(15, 10), Size = UDim2.fromOffset(35, 35), BackgroundColor3 = Color3.fromRGB(7, 17, 31), BorderSizePixel = 0 }, sidebar)
+    corner(logo, 8)
+    if options.LogoText then
+        local logoText = label(logo, options.LogoText, UDim2.fromScale(1, 1), Color3.fromRGB(225, 242, 255))
+        logoText.TextXAlignment = Enum.TextXAlignment.Center; logoText.FontFace = semiboldFont; logoText.TextSize = 13
+    else renderReferenceLogo(logo) end
     local brand = label(sidebar, options.Title or "Neverlose", UDim2.new(1, -67, 0, 21), theme.text)
-    brand.Position = UDim2.fromOffset(60, 12); brand.FontFace = semiboldFont; brand.TextSize = 16
+    brand.Position = UDim2.fromOffset(60, 13); brand.Size = UDim2.new(1, -65, 0, 17); brand.FontFace = semiboldFont; brand.TextSize = 14
     local subbrand = label(sidebar, options.Subtitle or "Counter-Strike 2", UDim2.new(1, -67, 0, 14), theme.dim)
-    subbrand.Position = UDim2.fromOffset(60, 31); subbrand.TextSize = 11
+    subbrand.Position = UDim2.fromOffset(60, 32); subbrand.Size = UDim2.new(1, -65, 0, 11); subbrand.FontFace = mediumFont; subbrand.TextSize = 8
+    subbrand.TextColor3 = Color3.fromRGB(115, 115, 125); subbrand.TextTransparency = 1 - 0.785
     create("Frame", { Position = UDim2.fromOffset(10, 55), Size = UDim2.new(1, -20, 0, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, sidebar)
     local nav = create("ScrollingFrame", { Position = UDim2.fromOffset(10, 66), Size = UDim2.new(1, -20, 1, -131),
         BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 2, ScrollBarImageColor3 = theme.dim, CanvasSize = UDim2.new() }, sidebar)
     local navLayout = list(nav, 5)
     local function updateNav() nav.CanvasSize = UDim2.fromOffset(0, navLayout.AbsoluteContentSize.Y + 4) end
     bind(window, navLayout:GetPropertyChangedSignal("AbsoluteContentSize"), updateNav); updateNav()
-    create("Frame", { Position = UDim2.new(0, 13, 1, -60), Size = UDim2.new(1, -26, 0, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, sidebar)
-    local avatar = create("Frame", { Position = UDim2.new(0, 14, 1, -50), Size = UDim2.fromOffset(34, 34), BackgroundColor3 = Color3.fromRGB(17, 34, 62), BorderSizePixel = 0 }, sidebar)
+    create("Frame", { Position = UDim2.new(0, 10, 1, -56), Size = UDim2.new(1, -20, 0, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, sidebar)
+    local avatar = create("Frame", { Position = UDim2.new(0, 15, 1, -45), Size = UDim2.fromOffset(35, 35), BackgroundColor3 = Color3.fromRGB(17, 34, 62), BorderSizePixel = 0 }, sidebar)
     corner(avatar, 17)
     local avatarText = label(avatar, options.AvatarText or "NL", UDim2.fromScale(1, 1), accent)
     avatarText.TextXAlignment = Enum.TextXAlignment.Center; avatarText.FontFace = semiboldFont; avatarText.TextSize = 11
@@ -642,11 +979,11 @@ function Library:CreateWindow(options)
         corner(avatarImage, 17); avatarText.Visible = false
     end
     local user = label(sidebar, options.User or (Players.LocalPlayer and Players.LocalPlayer.Name) or "User", UDim2.new(1, -75, 0, 19))
-    user.Position = UDim2.new(0, 57, 1, -51); user.TextSize = 15
+    user.Position = UDim2.new(0, 60, 1, -40); user.Size = UDim2.new(1, -85, 0, 13); user.TextSize = 13; user.FontFace = mediumFont
     local footer = label(sidebar, options.Footer or "Lifetime", UDim2.new(1, -75, 0, 15), theme.dim)
-    footer.Position = UDim2.new(0, 57, 1, -33); footer.TextSize = 12
+    footer.Position = UDim2.new(0, 60, 1, -26); footer.Size = UDim2.new(1, -85, 0, 11); footer.TextSize = 11; footer.TextColor3 = Color3.fromRGB(92, 94, 102)
     local userArrow = icon(sidebar, "chevron-right", UDim2.fromOffset(14, 14), theme.text)
-    userArrow.Position = UDim2.new(1, -24, 1, -41)
+    userArrow.Position = UDim2.new(1, -23, 1, -34)
 
     -- Compact profile bar. Search filters controls in every tab.
     local header = create("Frame", { Position = UDim2.fromOffset(170, 0), Size = UDim2.new(1, -170, 0, 55), BackgroundTransparency = 1, Active = true }, root)
@@ -700,7 +1037,7 @@ function Library:CreateWindow(options)
     end
     bind(window, gui:GetPropertyChangedSignal("Enabled"), function()
         if blur then blur.Enabled = gui.Enabled end
-        if glass and not gui.Enabled then glass.Transparency = 1 end
+        if not gui.Enabled then hideAcrylic() end
         if not gui.Enabled then closePopup(); if window._hideTooltip then window:_hideTooltip(true) end end
     end)
     function window:Toggle() if not self._destroyed then self:SetVisible(not gui.Enabled) end end
@@ -716,7 +1053,7 @@ function Library:CreateWindow(options)
         closePopup()
         if self._hideTooltip then self:_hideTooltip(true) end
         for _, connection in ipairs(self._connections) do connection:Disconnect() end
-        if glass then glass:Destroy() end
+        for _, piece in ipairs(acrylicPieces) do piece.part:Destroy() end
         if blur then blur:Destroy() end
         gui:Destroy()
     end
@@ -1267,7 +1604,7 @@ function Library:CreateWindow(options)
             window._hasNavCategory = true
             local category = label(nav, tostring(tabOptions.Category), UDim2.new(1, -10, 0, 10), theme.dim)
             category.LayoutOrder = window._navOrder
-            category.TextSize = 12; padding(category, 0, 0, 0, 10)
+            category.TextSize = 10; category.TextColor3 = Color3.fromRGB(92, 94, 102); padding(category, 0, 0, 0, 10)
         end
         local navSlot = create("Frame", { Name = "TabSlot", Size = UDim2.new(1, 0, 0, (parentTab and not parentTab._expanded) and 0 or reference.navRow), BackgroundTransparency = 1,
             ClipsDescendants = true, Visible = parentTab == nil or parentTab._expanded }, nav)
@@ -1282,13 +1619,14 @@ function Library:CreateWindow(options)
         if parentTab then navButton.Position = UDim2.fromOffset(15, 0) end
         navButton.BackgroundTransparency = 1; navButton:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 6)
         local requestedIcon = tabOptions.Icon
-        if not icons[requestedIcon] and not (type(requestedIcon) == "string" and requestedIcon:match("^rbxassetid://%d+$")) and type(requestedIcon) ~= "number" then
+        if not icons[requestedIcon] and not referenceGlyphs[requestedIcon] and not (type(requestedIcon) == "string" and (requestedIcon:match("^rbxassetid://%d+$") or requestedIcon:match("^rbxthumb://"))) and type(requestedIcon) ~= "number" then
             requestedIcon = defaultTabIcons[string.lower(tab.Name)] or "circle-dot"
         end
-        local navIcon = icon(navButton, requestedIcon, UDim2.fromOffset(15, 15), theme.muted)
-        navIcon.Position = UDim2.fromOffset(10, 8)
-        local navText = label(navButton, tab.Name, UDim2.new(1, -43, 1, 0), theme.muted)
-        navText.Position = UDim2.fromOffset(35, 0); navText.TextSize = 16; navText.FontFace = mediumFont
+        local navIcon = icon(navButton, requestedIcon, UDim2.fromOffset(15, 15), theme.text)
+        navIcon.Name = "NavigationIcon"
+        navIcon.Position = UDim2.fromOffset(10, 8); navIcon.ImageTransparency = 0.4
+        local navText = label(navButton, tab.Name, UDim2.new(1, -43, 1, 0), theme.text)
+        navText.Position = UDim2.fromOffset(35, 0); navText.TextSize = 13; navText.FontFace = mediumFont; navText.TextTransparency = 0.4
         if parentTab and not parentTab._expanded then navText.TextTransparency = 1; navIcon.ImageTransparency = 1 end
         local page = create("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false,
             BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = theme.dim, CanvasSize = UDim2.new() }, pages)
@@ -1330,8 +1668,9 @@ function Library:CreateWindow(options)
                         updateNav()
                     end
                 end)
-                TweenService:Create(targetChild._navText, info, { TextTransparency = expanded and 0 or 1 }):Play()
-                TweenService:Create(targetChild._navIcon, info, { ImageTransparency = expanded and 0 or 1 }):Play()
+                local opacity = expanded and (targetChild == window._selectedTab and 0 or 0.4) or 1
+                TweenService:Create(targetChild._navText, info, { TextTransparency = opacity }):Play()
+                TweenService:Create(targetChild._navIcon, info, { ImageTransparency = opacity }):Play()
                 motion:Play()
             end
             updateNav()
@@ -1346,8 +1685,9 @@ function Library:CreateWindow(options)
                 local selected = other == self
                 local info = TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
                 TweenService:Create(other._button, info, { BackgroundTransparency = selected and 0.64 or 1 }):Play()
-                TweenService:Create(other._navText, info, { TextColor3 = selected and Color3.fromRGB(242, 242, 242) or theme.muted }):Play()
-                TweenService:Create(other._navIcon, info, { ImageColor3 = selected and accent or theme.muted }):Play()
+                local opacity = (other._parent and not other._parent._expanded) and 1 or (selected and 0 or 0.4)
+                TweenService:Create(other._navText, info, { TextColor3 = selected and Color3.fromRGB(242, 242, 242) or theme.text, TextTransparency = opacity }):Play()
+                TweenService:Create(other._navIcon, info, { ImageColor3 = selected and accent or theme.text, ImageTransparency = opacity }):Play()
             end
             if wasSelected then return end
             window._pageRevision = (window._pageRevision or 0) + 1
@@ -1431,12 +1771,12 @@ function Library:CreateWindow(options)
             local headingIcon = icon(holder, "user", UDim2.fromOffset(13, 13), accent)
             headingIcon.Position = UDim2.new(0.5, -70, 0, 5)
             -- Reference toolbar decorations; these are not game features.
-            local teammateIcon = icon(holder, "user", UDim2.fromOffset(14, 14), theme.text)
+            local teammateIcon = icon(holder, "preview-teammate", UDim2.fromOffset(14, 14), theme.text)
             teammateIcon.Position = UDim2.new(0.5, 16, 0, 5)
             create("Frame", { Position = UDim2.new(0.5, 39, 0, 5), Size = UDim2.fromOffset(1, 14), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, holder)
             local configureIcon = icon(holder, "settings", UDim2.fromOffset(14, 14), theme.text)
             configureIcon.Position = UDim2.new(0.5, 48, 0, 5)
-            local expandIcon = icon(holder, "sliders-horizontal", UDim2.fromOffset(14, 14), theme.text)
+            local expandIcon = icon(holder, "preview-universal", UDim2.fromOffset(14, 14), theme.text)
             expandIcon.Position = UDim2.new(0.5, 72, 0, 5)
             local scene = create("ViewportFrame", { Name = "Viewport", Position = UDim2.new(0, 50, 0, 90),
                 Size = UDim2.new(1, -95, 1, -130), BackgroundTransparency = 1, BorderSizePixel = 0,
@@ -1572,7 +1912,7 @@ function Library:CreateWindow(options)
             section._wrapper = wrapper
             list(wrapper, 0)
             local sectionTitle = label(wrapper, string.upper(sectionOptions.Name or "Section"), UDim2.new(1, 0, 0, reference.headingHeight + 5), theme.dim)
-            sectionTitle.TextSize = 12; padding(sectionTitle, 0, 0, 5, reference.padding)
+            sectionTitle.TextSize = 10; sectionTitle.TextColor3 = Color3.fromRGB(92, 94, 102); padding(sectionTitle, 0, 0, 5, reference.padding)
             local panel = create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
                 BackgroundColor3 = Color3.fromRGB(21, 21, 29), BackgroundTransparency = 0.294, BorderSizePixel = 0 }, wrapper)
             corner(panel, 15); local panelStroke = stroke(panel, Color3.fromRGB(60, 60, 60)); panelStroke.Transparency = 0.765
@@ -1827,9 +2167,9 @@ function Library:CreateWindow(options)
                 local selectStroke = stroke(selectButton, Color3.fromRGB(60, 60, 60)); selectStroke.Transparency = 0.80; selectStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
                 selectButton.Position = UDim2.new(1, -reference.selectWidth, 0.5, -reference.rowHeight / 2)
                 local selectedLabel = label(selectButton, "", UDim2.new(1, -26, 1, 0), theme.muted)
-                selectedLabel.Position = UDim2.fromOffset(8, 0); selectedLabel.TextSize = 15
-                local arrow = icon(selectButton, "chevron-down", UDim2.fromOffset(13, 13), theme.muted)
-                arrow.Position = UDim2.new(1, -19, 0.5, -6)
+                selectedLabel.Position = UDim2.fromOffset(6, 0); selectedLabel.TextSize = 13; selectedLabel.TextColor3 = Color3.fromRGB(189, 189, 194)
+                local arrow = icon(selectButton, "chevron-down", UDim2.fromOffset(11, 11), Color3.fromRGB(189, 189, 194))
+                arrow.Position = UDim2.new(1, -17, 0.5, -5.5)
                 local function copy(t)
                     local result = {}; for _, v in ipairs(t) do table.insert(result, v) end; return result
                 end

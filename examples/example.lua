@@ -27,38 +27,39 @@ local function changed(name)
     return function(value) print(name, value) end
 end
 
--- This page mirrors the layout of the provided Rage screenshot.
+-- Top-level Rage fields follow RageSpecs in the source archive. Detail
+-- popups (Limiters, Hit Chance, Anti-Aim, etc.) are not implemented here.
 local Rage = Window:CreateTab({ Name = "Rage", Icon = "crosshair", Category = "AIMBOT" })
 local Main = Rage:CreateSection({ Name = "Main", Side = "Left" })
-Main:Toggle({ Name = "Enabled", Flag = "rage_enabled", Default = true, Description = "Enable or disable this setting.", Callback = changed("Enabled") })
+Main:Toggle({ Name = "Enabled", Flag = "rage_enabled", Default = false, Callback = changed("Enabled") })
 Main:Toggle({ Name = "Silent Aim", Flag = "silent_aim", Default = true, Callback = changed("Silent Aim") })
 Main:Toggle({ Name = "Automatic Fire", Flag = "automatic_fire", Default = true, Callback = changed("Automatic Fire") })
-Main:Toggle({ Name = "Aim Through Walls", Flag = "through_walls", Default = false, Callback = changed("Aim Through Walls") })
+Main:Toggle({ Name = "Limiters", Flag = "limiters", Default = false, Callback = changed("Limiters") })
 Main:Toggle({ Name = "Refine Shot", Flag = "refine_shot", Default = true, Callback = changed("Refine Shot") })
-Main:Slider({ Name = "Field of View", Flag = "fov", Min = 0, Max = 180, Default = 180, Suffix = "°", Callback = changed("FOV") })
+Main:Slider({ Name = "Field of View", Flag = "fov", Min = 0, Max = 180, Step = 0.01, Default = 180, Suffix = "°", Callback = changed("FOV") })
 
 local Selection = Rage:CreateSection({ Name = "Selection", Side = "Left" })
-Selection:Dropdown({ Name = "Prefer", Flag = "prefer", Items = { "Damage", "Accuracy", "Safety" }, Default = "Damage", Callback = changed("Prefer") })
-Selection:MultiDropdown({ Name = "Hitboxes", Flag = "hitboxes", Items = { "Head", "Chest", "Stomach" }, Default = { "Head" }, Callback = function(values) print("Hitboxes", table.concat(values, ", ")) end })
-Selection:Slider({ Name = "Hit Chance", Flag = "hit_chance", Min = 0, Max = 100, Default = 45, Suffix = "%", Callback = changed("Hit Chance") })
-Selection:Slider({ Name = "Min Damage", Flag = "min_damage", Min = 0, Max = 100, Default = 25, Callback = changed("Min Damage") })
-Selection:Toggle({ Name = "Quick Stop", Flag = "quick_stop", Default = true, Callback = changed("Quick Stop") })
-Selection:Toggle({ Name = "Quick Scope", Flag = "quick_scope", Default = true, Callback = changed("Quick Scope") })
+Selection:MultiDropdown({ Name = "Hitboxes", Flag = "hitboxes", Items = { "Head", "Chest", "Stomach", "Arms", "Legs", "Feet" }, Default = { "Head", "Chest", "Stomach", "Arms", "Legs", "Feet" } })
+Selection:Slider({ Name = "Extrapolation", Flag = "extrapolation", Min = 0, Max = 100, Default = 50, Suffix = "%", Callback = changed("Extrapolation") })
+Selection:Slider({ Name = "Hit Chance", Flag = "hit_chance", Min = 0, Max = 100, Default = 65, Suffix = "%", Callback = changed("Hit Chance") })
+Selection:Slider({ Name = "Min Damage", Flag = "min_damage", Min = 1, Max = 101, Default = 10, Callback = changed("Min Damage") })
+Selection:Toggle({ Name = "Quick Stop", Flag = "quick_stop", Default = false, Callback = changed("Quick Stop") })
+Selection:Toggle({ Name = "Quick Scope", Flag = "quick_scope", Default = false, Callback = changed("Quick Scope") })
 
 local Other = Rage:CreateSection({ Name = "Other", Side = "Right" })
-Other:Dropdown({ Name = "History", Flag = "history", Items = { "High", "Low", "Off" }, Default = "High", Callback = changed("History") })
-Other:Dropdown({ Name = "Delay Shot", Flag = "delay", Items = { "Disabled", "Damage", "Hit Chance" }, Default = "Damage", Callback = changed("Delay Shot") })
-Other:Dropdown({ Name = "Remove Spread", Flag = "spread", Items = { "Off", "On" }, Default = "Off", Callback = changed("Remove Spread") })
+Other:Dropdown({ Name = "History", Flag = "history", Items = { "Low", "Medium", "High", "Maximum" }, Default = "High", Callback = changed("History") })
+Other:MultiDropdown({ Name = "Delay Shot", Flag = "delay", Items = { "Damage", "Hit Chance" }, Default = { "Damage", "Hit Chance" } })
+Other:Dropdown({ Name = "Remove Spread", Flag = "spread", Items = { "Off", "Seed Check", "Full" }, Default = "Off", Callback = changed("Remove Spread") })
 Other:Toggle({ Name = "Duck Peek Assist", Flag = "duck", Default = false, Callback = changed("Duck Peek Assist") })
 Other:Toggle({ Name = "Quick Peek Assist", Flag = "peek", Default = false, Callback = changed("Quick Peek Assist") })
+Other:Toggle({ Name = "Double Precision", Flag = "double_precision", Default = false, Callback = changed("Double Precision") })
 Other:Toggle({ Name = "Double Tap", Flag = "double_tap", Default = false, Callback = changed("Double Tap") })
 
 local AntiAim = Rage:CreateSection({ Name = "Anti-Aim", Side = "Right" })
-AntiAim:Toggle({ Name = "Enabled", Flag = "anti_aim", Default = true, Callback = changed("Anti-Aim") })
-AntiAim:Toggle({ Name = "Suppress Breathing Animations", Flag = "breathing", Default = true, Callback = changed("Breathing") })
-AntiAim:Dropdown({ Name = "Leg Movement", Flag = "movement", Items = { "Off", "Sliding", "Walking" }, Default = "Sliding", Callback = changed("Movement") })
-AntiAim:Dropdown({ Name = "Pitch", Flag = "pitch", Items = { "Default", "Down", "Up" }, Default = "Default", Callback = changed("Pitch") })
-AntiAim:Dropdown({ Name = "Yaw", Flag = "yaw", Items = { "Default", "Backward", "Static" }, Default = "Default", Callback = changed("Yaw") })
+AntiAim:Toggle({ Name = "Enabled", Flag = "anti_aim", Default = false, Callback = changed("Anti-Aim") })
+AntiAim:Dropdown({ Name = "Leg Movement", Flag = "movement", Items = { "Off", "Sliding", "Walking" }, Default = "Off", Callback = changed("Movement") })
+-- The original Pitch, Yaw and Mouse Override rows open detailed popups;
+-- they are intentionally omitted until those popups are ported.
 
 local Legit = Window:CreateTab({ Name = "Legit", Icon = "mouse" })
 local LegitMain = Legit:CreateSection({ Name = "Main", Side = "Left" })
@@ -85,7 +86,7 @@ Enemy:Toggle({ Name = "Sounds", Flag = "sounds", Default = false,
     Color = Color3.fromRGB(255, 76, 132), ColorFlag = "sounds_color", Callback = changed("Sounds") })
 
 local EnemyModel = PlayersPage:CreateSection({ Name = "Enemy Model", Side = "Left" })
-local modes = { "Disabled", "Default", "Flat", "Wireframe", "Glow" }
+local modes = { "Disabled", "Shaded", "Solid", "Glow", "Glow Outline", "Iridescent", "Water Flow", "Glossy" }
 EnemyModel:Dropdown({ Name = "Player", Flag = "model_player", Items = modes, Color = Color3.fromRGB(145, 175, 255), ColorFlag = "model_player_color", Callback = changed("Player") })
 EnemyModel:Dropdown({ Name = "Behind Walls", Flag = "model_walls", Items = modes, Color = Color3.fromRGB(77, 235, 228), ColorFlag = "model_walls_color", Callback = changed("Behind Walls") })
 EnemyModel:Dropdown({ Name = "On Shot", Flag = "model_shot", Items = modes, Default = "Glow", Color = Color3.fromRGB(208, 227, 221), ColorFlag = "model_shot_color", Callback = changed("On Shot") })
