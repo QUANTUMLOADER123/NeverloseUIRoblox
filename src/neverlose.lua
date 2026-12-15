@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "4.1.1", Flags = {} }
+local Library = { Version = "4.1.2", Flags = {} }
 -- Port of the unit-scale geometry in menu_core.h and players_ui.h. Roblox
 -- UIScale scales this coordinate system as a whole. Font metrics are from
 -- the supplied NotoSans-Regular.ttf at 13px/10px (FreeType: 18px/14px).
@@ -56,9 +56,7 @@ local theme = {
 -- The supplied reference uses Noto Sans Regular, Medium and SemiBold.
 -- This is Roblox's published Noto Sans font family, not a downloaded local file.
 local function makeFont(weight)
-    local ok, result = pcall(function() return Font.new("rbxassetid://12187370747", weight) end)
-    if ok then return result end
-    return Font.fromEnum(Enum.Font.Roboto)
+    return Font.new("rbxassetid://12187370747", weight, Enum.FontStyle.Normal)
 end
 local regularFont = makeFont(Enum.FontWeight.Regular)
 local mediumFont = makeFont(Enum.FontWeight.Medium)
@@ -111,13 +109,13 @@ local function list(object, gap)
 end
 local function label(parent, text, size, color)
     return create("TextLabel", { BackgroundTransparency = 1, Size = size, Text = tostring(text or ""),
-        TextColor3 = color or theme.text, TextSize = fontPixels(13), Font = Enum.Font.BuilderSans,
+        TextColor3 = color or theme.text, TextSize = fontPixels(13),
         TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, parent)
 end
 local function button(parent, text, size, color)
     local object = create("TextButton", { AutoButtonColor = false, BackgroundColor3 = color or theme.control,
         BorderSizePixel = 0, Size = size, Text = text or "", TextColor3 = theme.text,
-        TextSize = 15, Font = Enum.Font.BuilderSans }, parent)
+        TextSize = 15 }, parent)
     corner(object, 4)
     return object
 end
@@ -1061,7 +1059,7 @@ function Library:CreateWindow(options)
     local scopeArrow = icon(scope, "chevron-down", UDim2.fromOffset(12, 12), theme.muted); scopeArrow.Position = UDim2.new(1, -19, 0.5, -6)
     local search = create("TextBox", { Position = UDim2.new(1, -139, 0, 15), Size = UDim2.fromOffset(104, 30),
         BackgroundColor3 = theme.background, BorderSizePixel = 0, TextColor3 = theme.text, PlaceholderColor3 = theme.muted,
-        PlaceholderText = "Search", Text = "", TextSize = fontPixels(13), Font = Enum.Font.BuilderSans, ClearTextOnFocus = false,
+        PlaceholderText = "Search", Text = "", TextSize = fontPixels(13), ClearTextOnFocus = false,
         TextXAlignment = Enum.TextXAlignment.Left }, header)
     search.Name = "SearchInput"
     corner(search, 5); padding(search, 0, 6, 0, 8)
@@ -1338,17 +1336,17 @@ function Library:CreateWindow(options)
         formatButton.Name = "ColorFormat"; formatButton.Position = offset(10, 312); formatButton.TextSize = 14 * unit
         local hex = create("TextBox", { Name = "HexInput", Position = offset(62, 312), Size = offset(119, 23),
             BackgroundColor3 = theme.control, BorderSizePixel = 0, TextColor3 = theme.text, TextSize = 14 * unit,
-            Font = Enum.Font.BuilderSans, Text = "", ClearTextOnFocus = false }, popup.frame); corner(hex, 6 * unit)
+            Text = "", ClearTextOnFocus = false }, popup.frame); corner(hex, 6 * unit)
         local components = {}
         for i = 1, 3 do
             local box = create("TextBox", { Name = "ColorComponent" .. i, Position = offset(62 + (i - 1) * 40, 312), Size = offset(37, 23),
                 BackgroundColor3 = theme.control, BorderSizePixel = 0, TextColor3 = theme.text, TextSize = 14 * unit,
-                Font = Enum.Font.BuilderSans, Text = "", ClearTextOnFocus = false, Visible = false }, popup.frame)
+                Text = "", ClearTextOnFocus = false, Visible = false }, popup.frame)
             corner(box, 6 * unit); components[i] = box
         end
         local alphaField = create("TextBox", { Name = "OpacityInput", Position = offset(184, 312), Size = offset(45, 23),
             BackgroundColor3 = theme.control, BorderSizePixel = 0, TextColor3 = theme.text, TextSize = 14 * unit,
-            Font = Enum.Font.BuilderSans, Text = "", ClearTextOnFocus = false }, popup.frame); corner(alphaField, 6 * unit)
+            Text = "", ClearTextOnFocus = false }, popup.frame); corner(alphaField, 6 * unit)
         local save = button(popup.frame, "+", offset(23, 23), theme.control)
         save.Name = "SaveColor"; save.Position = offset(232, 312); save.TextSize = 16 * unit
         local savedLayer = create("Frame", { Name = "SavedColors", Position = offset(10, 350), Size = offset(245, 1), BackgroundTransparency = 1 }, popup.frame)
@@ -2167,7 +2165,7 @@ function Library:CreateWindow(options)
                 label(container, opts.Name or "Slider", UDim2.new(1, -(total + 6), 1, 0))
                 local valueText = create("TextBox", { Name = "SliderValue", Size = UDim2.fromOffset(24, reference.rowHeight),
                     BackgroundColor3 = theme.control, BorderSizePixel = 0, Text = "", TextColor3 = theme.muted, TextSize = fontPixels(13),
-                    Font = Enum.Font.BuilderSans, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false }, container)
+                    TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false }, container)
                 corner(valueText, 6)
                 padding(valueText, 0, 6, 0, 6)
                 local hit = button(container, "", UDim2.fromOffset(1, reference.rowHeight), theme.panel)
@@ -2410,7 +2408,7 @@ function Library:CreateWindow(options)
                 label(container, opts.Name or "Textbox", UDim2.new(1, -132, 1, 0))
                 local box = create("TextBox", { Position = UDim2.new(1, -125, 0.5, -12), Size = UDim2.fromOffset(125, 24),
                     BackgroundColor3 = theme.control, BorderSizePixel = 0, TextColor3 = theme.text, PlaceholderColor3 = theme.muted,
-                    PlaceholderText = opts.Placeholder or "Enter text...", Text = "", TextSize = 14, Font = Enum.Font.BuilderSans,
+                    PlaceholderText = opts.Placeholder or "Enter text...", Text = "", TextSize = 14,
                     ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left }, container)
                 corner(box, 4); padding(box, 0, 7, 0, 7)
                 local item = control(opts.Flag, tostring(opts.Default or ""), function(value) box.Text = tostring(value) end, opts.Callback)

@@ -124,6 +124,8 @@ local instanceMeta = {
         return self._props[key]
     end,
     __newindex = function(self, key, value)
+        -- Roblox's legacy Font property changes FontFace as well.
+        if key == "Font" then self._props.FontFace = Font.fromEnum(value) end
         self._props[key] = value
         if key == "Parent" and value and value._children then table.insert(value._children, self) end
         if self._signals[key] then self._signals[key]:Fire() end
@@ -866,4 +868,17 @@ assert(exampleLibrary.Flags.glow == true and exampleLibrary.Flags.model_shot == 
 local foundExampleBox = false
 for _, object in ipairs(instances) do if object.Name == "ESPBox" and not object._destroyed then foundExampleBox = true end end
 assert(foundExampleBox)
+-- Include every text object constructed while opening controls, popups and the
+-- actual example, not just navigation labels. This also catches a later write
+-- to the legacy Font property overriding the configured FontFace.
+local checkedFonts = 0
+for _, object in ipairs(instances) do
+    if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
+        assert(object.FontFace and object.FontFace.Family == "rbxassetid://12187370747", "wrong font for " .. (object.Name or object._class))
+        local weight = object.FontFace.Weight
+        assert(weight == Enum.FontWeight.Regular or weight == Enum.FontWeight.Medium or weight == Enum.FontWeight.SemiBold)
+        checkedFonts = checkedFonts + 1
+    end
+end
+assert(checkedFonts > 50)
 print("Smoke tests passed")
