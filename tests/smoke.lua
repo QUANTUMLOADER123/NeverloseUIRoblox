@@ -589,7 +589,7 @@ swatch.MouseButton1Click:Fire()
 assert(window._popup and window._popup.frame.Name == "ColorPickerPopup")
 assert(window._popup.frame.Position.X.Offset == 150 and window._popup.frame.Position.Y.Offset == 141)
 local picker = window._popup.frame
-assert(picker.BackgroundTransparency == 0.09)
+assert(picker.BackgroundTransparency == 0)
 assert(picker.Size.X.Offset == 283 * 0.75 and picker.Size.Y.Offset == 325 * 0.75)
 local sv, hue, opacity = picker:FindFirstChild("SaturationValue"), picker:FindFirstChild("HueBar"), picker:FindFirstChild("OpacityBar")
 local hex, alphaField = picker:FindFirstChild("HexInput"), picker:FindFirstChild("OpacityInput")
@@ -800,32 +800,74 @@ end
 local profileButton
 for _, object in ipairs(instances) do if object.Name == "ProfileButton" and not object._destroyed then profileButton = object end end
 assert(profileButton); profileButton.MouseButton1Click:Fire(); assert(window._popup and window._popup.frame.Name == "ProfilePopup")
-local popupFrame = window._popup.frame
-local nameInput, saveButton = popupFrame:FindFirstChild("PresetNameInput"), popupFrame:FindFirstChild("SavePresetButton")
-assert(nameInput and saveButton); nameInput.Text = "From UI"; saveButton.MouseButton1Click:Fire()
-assert(not window._popup and table.find(window:ListPresets(), "From UI"))
-profileButton.MouseButton1Click:Fire(); popupFrame = window._popup.frame
-local presetList = popupFrame:FindFirstChild("PresetList")
-local loadButton, deleteButton
-for _, entry in ipairs(presetList:GetChildren()) do
-    if entry.Name == "PresetRow" then
-        local candidate = entry:FindFirstChild("LoadPresetButton")
-        if candidate and candidate.Text == "From UI" then loadButton = candidate; deleteButton = entry:FindFirstChild("DeletePresetButton") end
+do -- creating a config renames it inline and keeps the popup open
+    local popupFrame = window._popup.frame
+    popupFrame:FindFirstChild("CreatePresetButton").MouseButton1Click:Fire()
+    assert(table.find(window:ListPresets(), "New config"))
+    local newRow
+    for _, entry in ipairs(popupFrame:FindFirstChild("PresetList"):GetChildren()) do
+        if entry.Name == "PresetRow" and not entry._destroyed then
+            local candidate = entry:FindFirstChild("PresetNameButton")
+            if candidate and candidate.Text == "New config" then newRow = entry end
+        end
     end
+    assert(newRow)
+    local renameInput = newRow:FindFirstChild("PresetRenameInput")
+    assert(renameInput and renameInput.Visible)
+    renameInput.Text = "From UI"
+    renameInput.FocusLost:Fire()
+    assert(window._popup and table.find(window:ListPresets(), "From UI") and not table.find(window:ListPresets(), "New config"))
 end
-assert(loadButton and deleteButton)
-slider:Set(0, true); loadButton.MouseButton1Click:Fire()
-assert(not window._popup and slider:Get() == before)
-profileButton.MouseButton1Click:Fire(); popupFrame = window._popup.frame
-presetList = popupFrame:FindFirstChild("PresetList")
-for _, entry in ipairs(presetList:GetChildren()) do
-    if entry.Name == "PresetRow" then
-        local candidate = entry:FindFirstChild("LoadPresetButton")
-        if candidate and candidate.Text == "From UI" then deleteButton = entry:FindFirstChild("DeletePresetButton") end
+do -- loading closes the popup and restores the config values
+    profileButton.MouseButton1Click:Fire(); assert(not window._popup)
+    profileButton.MouseButton1Click:Fire()
+    local rowUI
+    for _, entry in ipairs(window._popup.frame:FindFirstChild("PresetList"):GetChildren()) do
+        if entry.Name == "PresetRow" and not entry._destroyed then
+            local candidate = entry:FindFirstChild("PresetNameButton")
+            if candidate and candidate.Text == "From UI" then rowUI = entry end
+        end
     end
+    assert(rowUI and rowUI:FindFirstChild("PresetNameButton").Text == "From UI" and rowUI:FindFirstChild("PresetNameButton").BackgroundTransparency == 1)
+    slider:Set(0, true)
+    rowUI:FindFirstChild("LoadPresetButton").MouseButton1Click:Fire()
+    assert(not window._popup and slider:Get() == before and window:GetActivePreset() == "From UI")
 end
-deleteButton.MouseButton1Click:Fire()
-assert(not table.find(window:ListPresets(), "From UI") and window._popup and window._popup.frame.Name == "ProfilePopup")
+do -- the row menu deletes a config and keeps the popup open
+    profileButton.MouseButton1Click:Fire()
+    local rowUI
+    for _, entry in ipairs(window._popup.frame:FindFirstChild("PresetList"):GetChildren()) do
+        if entry.Name == "PresetRow" and not entry._destroyed then
+            local candidate = entry:FindFirstChild("PresetNameButton")
+            if candidate and candidate.Text == "From UI" then rowUI = entry end
+        end
+    end
+    rowUI:FindFirstChild("PresetMoreButton").MouseButton1Click:Fire()
+    local menu = window._popup.frame:FindFirstChild("PresetRowMenu")
+    assert(menu)
+    local deleteItem
+    for _, item in ipairs(menu:GetChildren()) do
+        if item.Name == "PresetMenuItem" and item.Text == "Delete" then deleteItem = item end
+    end
+    assert(deleteItem)
+    deleteItem.MouseButton1Click:Fire()
+    assert(not table.find(window:ListPresets(), "From UI") and window._popup)
+    assert(window:GetActivePreset() == "Default")
+end
+do -- sorting and the search filter
+    assert(window:SortedPresets("")[1] == "A")
+    window:SetPresetSort(3)
+    assert(window:GetPresetSort() == 3 and window:SortedPresets("")[1] == "A")
+    assert(#window:SortedPresets("zz") == 0 and #window:SortedPresets("a") == 1)
+    local searchInput = window._popup.frame:FindFirstChild("PresetSearchInput")
+    searchInput.Text = "zz"
+    local rowCount = 0
+    for _, entry in ipairs(window._popup.frame:FindFirstChild("PresetList"):GetChildren()) do
+        if entry.Name == "PresetRow" and not entry._destroyed then rowCount = rowCount + 1 end
+    end
+    assert(rowCount == 0 and window._popup.frame:FindFirstChild("PresetList"):FindFirstChild("PresetEmpty"))
+    window:SetPresetSort(1)
+end
 profileButton.MouseButton1Click:Fire(); assert(not window._popup)
 local jsonData, disk = nil, {}
 services.HttpService = { JSONEncode = function(_, data) jsonData = data; return "test-json" end,

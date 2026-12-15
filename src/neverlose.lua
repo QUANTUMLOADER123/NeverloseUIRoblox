@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "4.1.8", Flags = {} }
+local Library = { Version = "4.1.9", Flags = {} }
 -- Port of the unit-scale geometry in menu_core.h and players_ui.h. Roblox
 -- UIScale scales this coordinate system as a whole. Font metrics are from
 -- the supplied NotoSans-Regular.ttf at 13px/10px (FreeType: 18px/14px).
@@ -375,6 +375,100 @@ local referenceGlyphs = {
         "0000001cdbe92a000000000000",
         "00000000090e00000000000000",
     },
+    ["presets"] = {17, 12, 0, 16,
+        "00000000105a8466100000000000000000",
+        "0000003ae4ffffffe52500000000000000",
+        "000010e4ffffffffffe4aadf980a000000",
+        "00005cffffffffffffffffffff88000000",
+        "00009bffffffffffffffffffffc2000000",
+        "0abaffffffffffffffffffffffd9400000",
+        "8effffffffffffffffffffffffffff6c00",
+        "e5fffffffffffffffffffffffffffff50e",
+        "edffffffffffffffffffffffffffffff33",
+        "b1fffffffffffffffffffffffffffffd10",
+        "24eeffffffffffffffffffffffffff8700",
+        "001a92c5cfcfcfcfcfcfcfcfcfb6610000",
+    },
+    ["automatic"] = {12, 14, 0, 11,
+        "0000000001400f0000000000",
+        "0000000196ffd91900000000",
+        "00000196ffffffd919000000",
+        "000196ffffffffffd9190000",
+        "0043ffffffffffffffa20000",
+        "000c7480f8ffffa87f2f0000",
+        "00000000f0ffff5000000000",
+        "00000000f0ffff5000000000",
+        "1d080000ecffff4c00002401",
+        "ef8e00005990830b002fff4e",
+        "ffa00000000000000040ff60",
+        "efc60900000000000071ff4e",
+        "90ffffffffffffffffffe10d",
+        "02639ba0a0a0a0a09f821800",
+    },
+    ["trash"] = {15, 14, 0, 15,
+        "000000105e5f5f3000000000000000",
+        "618f8fd7fffffffc938f8511000000",
+        "d7fffffffffffffffffffb3b000000",
+        "0a2f2f2f2f2f2f2f2f2f1b00000000",
+        "26ffffffffffffffffff8400000000",
+        "16ffffffffffffffffd44800000000",
+        "06fffffffffffff254468d88400000",
+        "00f6ffffffffff538cffffffff7b00",
+        "00e7ffffffffcc49ffff9eafffff37",
+        "00d7ffffffff968fffff9059d2ff7f",
+        "00c7ffffffff8f8cffffea9fdcff7a",
+        "00b7ffffffffcc44ffffffffffff33",
+        "0099ffffffffff6580ffffffff7000",
+        "001d909f9f9f9f9c163b827d350000",
+    },
+    ["plus"] = {11, 12, 0, 11,
+        "00000000000e0000000000",
+        "000000000ff76600000000",
+        "000000001fff7f00000000",
+        "000000001fff7f00000000",
+        "000000001fff7f00000000",
+        "3aadafafb9ffd7afafaf78",
+        "5fedefeff1fff7efefefb6",
+        "000000001fff7f00000000",
+        "000000001fff7f00000000",
+        "000000001fff7f00000000",
+        "0000000017ff7700000000",
+        "0000000000471000000000",
+    },
+    ["sort"] = {15, 12, 0, 15,
+        "00002666000000358e3d0000000000",
+        "00008cff0d000087ff960000000000",
+        "000090ff100000000f000000000000",
+        "000090ff100000134f504503000000",
+        "000090ff10000096ffffff44000000",
+        "000090ff100000144f504503000000",
+        "000090ff100000000f101010040000",
+        "111390ff10240087ffffffffd50000",
+        "b3e8b3ff9eff2e368f909090610000",
+        "45f9ffffffb3030000000000000000",
+        "0058fdffc409005ecfd0d0d0d0ce51",
+        "00005fab1000005fcfd0d0d0d0ce52",
+    },
+    ["more"] = {12, 4, 0, 11,
+        "03370c0001360f0000361400",
+        "90ffce0080ffdc0271ffe507",
+        "afffec019ffff50891fffb11",
+        "197c3200137b3a000e774100",
+    },
+    ["load"] = {17, 12, 0, 16,
+        "00000000105b8466100000000000000000",
+        "0000003be4ffffffe52500000000000000",
+        "000010e5ffffffffffe4aadf980a000000",
+        "00005dffffffffefddffffffff88000000",
+        "00009bffffffff8848ffffffffc3000000",
+        "0abaffffffffff8444ffffffffd9400000",
+        "8effffffffddc38444ddc3ffffffff6c00",
+        "e5ffffffffae053b261873fffffffff50e",
+        "edffffffffff9200005bfcffffffffff33",
+        "b1ffffffffffff9a6ffcfffffffffffd10",
+        "24eeffffffffffffffffffffffffff8700",
+        "001a92c5d0d0d0d0d0d0d0d0d0b6610000",
+    },
 }
 local referenceLogo = {
     "000000005abcff24ffffffffffffffffffffffffffffff34000000000000000044aaff14fdfeffebfffffffffffffffeffffff300098ff02d6efff66ffffffffffffffffffffffff0000000000000000000000000000000000000000",
@@ -510,7 +604,8 @@ end
 function Library:CreateWindow(options)
     options = options or {}
     local window = { Flags = {}, _connections = {}, _tabs = {}, _sections = {}, _destroyed = false,
-        _configFields = {}, _configOrder = {}, _presets = {}, _bindings = {} }
+        _configFields = {}, _configOrder = {}, _presets = {}, _presetMeta = {}, _presetSort = 1,
+        _presetStamp = 0, _activePreset = options.Profile or "Default", _bindings = {} }
     -- C++ keybinds override a setting without replacing the stored value.
     -- Later bindings win when several bindings target the same setting.
     local function copyValue(value)
@@ -740,13 +835,36 @@ function Library:CreateWindow(options)
             and type(isfolder) == "function" and type(makefolder) == "function" and type(listfiles) == "function"
             and type(isfile) == "function" and type(delfile) == "function"
     end
+    -- Config names allow arbitrary UTF-8 (the reference list shows CJK and
+    -- emoji names); only control characters and path separators are rejected.
+    local function validPresetName(name)
+        return type(name) == "string" and #name >= 1 and #name <= 64 and not name:find("[%c\\/:*?\"<>|]")
+    end
+    local function encodePresetFile(name)
+        return (name:gsub("[%%c\\/:*?\"<>|]", function(char) return string.format("%%%02X", string.byte(char)) end))
+    end
+    local function decodePresetFile(stem)
+        return (stem:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
+    end
+    -- File persistence is opt-in and restricted to this library's directory.
+    local function presetPath(name)
+        if not validPresetName(name) then
+            return nil, "Preset name must be 1-64 characters without control characters or path separators"
+        end
+        return "NeverloseUI/" .. encodePresetFile(name) .. ".json"
+    end
     function window:SavePreset(name)
-        if type(name) ~= "string" or #name == 0 or #name > 64 then return false, "Invalid preset name" end
+        if not validPresetName(name) then return false, "Invalid preset name" end
         if persistentPresetsAvailable() then
             local ok, err = self:SavePresetFile(name)
             if not ok then return false, err end
         end
         self._presets[name] = self:ExportConfig()
+        local meta = self._presetMeta[name] or {}
+        self._presetStamp = self._presetStamp + 1
+        meta.created = meta.created or self._presetStamp
+        meta.modified = self._presetStamp
+        self._presetMeta[name] = meta
         self:SetProfile(name)
         return true
     end
@@ -761,10 +879,8 @@ function Library:CreateWindow(options)
     function window:DeletePreset(name)
         local exists = self._presets[name] ~= nil
         if persistentPresetsAvailable() then
-            if type(name) ~= "string" or #name < 1 or #name > 64 or not name:match("^[%w _%-]+$") then
-                return false, "Invalid file preset name"
-            end
-            local path = "NeverloseUI/" .. name .. ".json"
+            local path, err = presetPath(name)
+            if not path then return false, err end
             local ok, result = pcall(function()
                 if isfile(path) then delfile(path); return true end
                 return false
@@ -774,6 +890,8 @@ function Library:CreateWindow(options)
         end
         if not exists then return false, "Preset not found" end
         self._presets[name] = nil
+        self._presetMeta[name] = nil
+        if self._activePreset == name then self:SetProfile("Default") end
         return true
     end
     function window:ListPresets()
@@ -784,8 +902,11 @@ function Library:CreateWindow(options)
             if ok and type(paths) == "table" then
                 for _, path in ipairs(paths) do
                     if type(path) == "string" then
-                        local name = path:match("([^/\\]+)%.json$")
-                        if name and #name <= 64 and name:match("^[%w _%-]+$") then found[name] = true end
+                        local stem = path:match("([^/\\]+)%.json$")
+                        if stem then
+                            local name = decodePresetFile(stem)
+                            if validPresetName(name) and encodePresetFile(name) == stem then found[name] = true end
+                        end
                     end
                 end
             end
@@ -795,12 +916,6 @@ function Library:CreateWindow(options)
         return result
     end
     -- File persistence is opt-in and restricted to this library's directory.
-    local function presetPath(name)
-        if type(name) ~= "string" or #name < 1 or #name > 64 or not name:match("^[%w _%-]+$") then
-            return nil, "File preset name must use letters, digits, spaces, hyphens or underscores"
-        end
-        return "NeverloseUI/" .. name .. ".json"
-    end
     function window:SavePresetFile(name)
         local path, err = presetPath(name)
         if not path then return false, err end
@@ -826,6 +941,143 @@ function Library:CreateWindow(options)
             self:SetProfile(name)
         end
         return loaded, failure
+    end
+    -- Returns the stored config table of a preset without applying it.
+    function window:ReadPreset(name)
+        local data = self._presets[name]
+        if data then return data end
+        if persistentPresetsAvailable() then
+            local path, err = presetPath(name)
+            if not path then return nil, err end
+            local ok, contents = pcall(readfile, path)
+            if not ok then return nil, tostring(contents) end
+            local decoded, result = pcall(function()
+                return game:GetService("HttpService"):JSONDecode(contents)
+            end)
+            if not decoded then return nil, tostring(result) end
+            self._presets[name] = result
+            return result
+        end
+        return nil, "Preset not found"
+    end
+    -- Creates a preset from the current config values and selects it. Without
+    -- a name, "New config" (with a numeric suffix) is used.
+    function window:CreatePreset(name)
+        if self._destroyed then return nil, "Window is destroyed" end
+        if name == nil then
+            local taken = {}
+            for _, existing in ipairs(self:ListPresets()) do taken[existing] = true end
+            local suffix = 2
+            name = "New config"
+            while taken[name] do
+                name = "New config " .. tostring(suffix)
+                suffix = suffix + 1
+            end
+        end
+        if not validPresetName(name) then return nil, "Invalid preset name" end
+        if self._presets[name] then return nil, "Preset already exists" end
+        local ok, err = self:SavePreset(name)
+        if not ok then return nil, err end
+        return name
+    end
+    function window:RenamePreset(oldName, newName)
+        if not validPresetName(newName) then return false, "Invalid preset name" end
+        if newName == oldName then return true end
+        if self._presets[newName] then return false, "Preset already exists" end
+        local data, existed = self._presets[oldName], self._presets[oldName] ~= nil
+        if persistentPresetsAvailable() then
+            local oldPath, err = presetPath(oldName)
+            if not oldPath then return false, err end
+            local okRead, contents = pcall(readfile, oldPath)
+            if okRead then
+                existed = true
+                local newPath = (presetPath(newName))
+                local okWrite, failure = pcall(function()
+                    if not isfolder("NeverloseUI") then makefolder("NeverloseUI") end
+                    writefile(newPath, contents)
+                end)
+                if not okWrite then return false, tostring(failure) end
+                pcall(function() delfile(oldPath) end)
+            end
+        end
+        if not existed then return false, "Preset not found" end
+        if data then
+            self._presets[oldName] = nil
+            self._presets[newName] = data
+        end
+        self._presetMeta[newName] = self._presetMeta[oldName]
+        self._presetMeta[oldName] = nil
+        if self._activePreset == oldName then self:SetProfile(newName) end
+        return true
+    end
+    function window:DuplicatePreset(name)
+        local data, err = self:ReadPreset(name)
+        if not data then return nil, err end
+        local taken = {}
+        for _, existing in ipairs(self:ListPresets()) do taken[existing] = true end
+        local base = name .. " copy"
+        local candidate, suffix = base, 2
+        while taken[candidate] do
+            candidate = base .. " " .. tostring(suffix)
+            suffix = suffix + 1
+        end
+        if not validPresetName(candidate) then return nil, "Invalid preset name" end
+        local copy = {}
+        for key, value in pairs(data) do copy[key] = value end
+        self._presets[candidate] = copy
+        self._presetStamp = self._presetStamp + 1
+        self._presetMeta[candidate] = { created = self._presetStamp, modified = self._presetStamp }
+        if persistentPresetsAvailable() then
+            local okWrite, failure = pcall(function()
+                if not isfolder("NeverloseUI") then makefolder("NeverloseUI") end
+                writefile(presetPath(candidate), game:GetService("HttpService"):JSONEncode(copy))
+            end)
+            if not okWrite then
+                self._presets[candidate] = nil
+                self._presetMeta[candidate] = nil
+                return nil, tostring(failure)
+            end
+        end
+        return candidate
+    end
+    -- JSON of the named preset (or the current state) for sharing/export.
+    function window:ExportPresetJSON(name)
+        local data = self:ExportConfig()
+        if name ~= nil and name ~= self._activePreset then
+            local preset, err = self:ReadPreset(name)
+            if not preset then return nil, err end
+            data = preset
+        end
+        return game:GetService("HttpService"):JSONEncode(data)
+    end
+    function window:GetActivePreset() return self._activePreset end
+    -- Sort modes: 1 newest, 2 recently modified, 3 alphabetical.
+    function window:SetPresetSort(mode)
+        self._presetSort = (mode == 2 and 2) or (mode == 3 and 3) or 1
+    end
+    function window:GetPresetSort() return self._presetSort end
+    function window:SortedPresets(filter)
+        local names = self:ListPresets()
+        if type(filter) == "string" and filter ~= "" then
+            local lowered, filtered = string.lower(filter), {}
+            for _, name in ipairs(names) do
+                if string.find(string.lower(name), lowered, 1, true) then table.insert(filtered, name) end
+            end
+            names = filtered
+        end
+        local meta, mode = self._presetMeta, self._presetSort
+        if mode == 1 or mode == 2 then
+            local key = mode == 1 and "created" or "modified"
+            table.sort(names, function(a, b)
+                local ma, mb = meta[a], meta[b]
+                local va, vb = (ma and ma[key]) or 0, (mb and mb[key]) or 0
+                if va ~= vb then return va > vb end
+                return a < b
+            end)
+        else
+            table.sort(names, function(a, b) return string.lower(a) < string.lower(b) end)
+        end
+        return names
     end
     local accent = typeof(options.Accent) == "Color3" and options.Accent or theme.accent
     local menuKey = options.Keybind or Enum.KeyCode.RightShift
@@ -1153,11 +1405,14 @@ function Library:CreateWindow(options)
         gui:Destroy()
     end
     function window:SetProfile(name)
-        profileText.Text = tostring(name or "Default")
+        self._activePreset = tostring(name or "Default")
+        profileText.Text = self._activePreset
         updateProfileWidth()
     end
     local saveProfile = button(profile, "", UDim2.fromOffset(35, 30), Color3.fromRGB(77, 77, 87))
     saveProfile.Name = "QuickSavePreset"; saveProfile.BackgroundTransparency = 1
+    local cassetteIcon = icon(saveProfile, "load", UDim2.fromOffset(17, 17), theme.text)
+    cassetteIcon.Name = "QuickSaveIcon"; cassetteIcon.Position = UDim2.fromOffset(9, 6.5)
     local profileButton = button(profile, "", UDim2.new(1, -35, 1, 0), Color3.fromRGB(77, 77, 87))
     profileButton.Name = "ProfileButton"; profileButton.Position = UDim2.fromOffset(35, 0); profileButton.BackgroundTransparency = 1
     for _, segment in ipairs({ saveProfile, profileButton }) do
@@ -1168,58 +1423,265 @@ function Library:CreateWindow(options)
             TweenService:Create(segment, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
         end)
     end
+    -- Presets manager popup (presets_ui.h page 0): header tab with the share,
+    -- trash and create buttons, a search field with a sort menu, and the preset
+    -- list with per-row load/save, rename, duplicate and delete actions.
     local function openProfilePopup()
         if window._popup and window._popup.anchor == profileButton then closePopup(); return end
         closePopup()
-        local unit, names = scale.Scale, window:ListPresets()
-        local listHeight = math.min(6, math.max(1, #names)) * 32 * unit
-        local popup = { anchor = profileButton, width = 225 * unit, height = 82 * unit + listHeight, connections = {} }
-        popup.frame = create("Frame", { Name = "ProfilePopup", Size = UDim2.fromOffset(popup.width, popup.height),
-            BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.04, BorderSizePixel = 0 }, popupLayer)
-        corner(popup.frame, 15 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
+        local unit = scale.Scale
+        local F = reference.fontHeight
+        local frameX, frameY = 6 * unit, 3 * unit
+        local H = F + 2 * frameY
+        local rowY = 9.8 * unit
+        local rowH = F + 2 * rowY
+        local bw, bh = F + 2 * rowY, F + rowY
+        local rowGap, rowX = 5 * unit, 12 * unit
+        local pad = 7 * unit
+        local query = window._presetSearchText or ""
+        local popup = { anchor = profileButton, placement = "below", gap = 5 * unit,
+            referenceFit = true, kind = "Presets", connections = {} }
+        local width = math.min(310 * unit, math.max(220 * unit, popupLayer.AbsoluteSize.X - 12 * unit))
+        local frame = create("Frame", { Name = "ProfilePopup", Size = UDim2.fromOffset(width, 100 * unit),
+            BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0, BorderSizePixel = 0 }, popupLayer)
+        corner(frame, 6 * unit)
+        local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
+        popup.frame = frame
+        popup.width, popup.height = width, 100 * unit
         window._popup = popup
         local function track(signal, fn) table.insert(popup.connections, signal:Connect(fn)) end
         track(profileButton:GetPropertyChangedSignal("AbsolutePosition"), function() updatePopupPosition(popup) end)
         track(profileButton:GetPropertyChangedSignal("AbsoluteSize"), closePopup)
-        local nameInput = create("TextBox", { Name = "PresetNameInput", Position = UDim2.fromOffset(8 * unit, 8 * unit),
-            Size = UDim2.new(1, -16 * unit, 0, 30 * unit), BackgroundColor3 = theme.control, BorderSizePixel = 0,
-            TextColor3 = theme.text, PlaceholderColor3 = theme.muted, PlaceholderText = "Preset name", Text = profileText.Text,
-            TextSize = 15 * unit, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left }, popup.frame)
-        corner(nameInput, 5 * unit); padding(nameInput, 0, 6 * unit, 0, 8 * unit)
-        local save = button(popup.frame, "Save current", UDim2.new(1, -16 * unit, 0, 28 * unit), theme.control)
-        save.Name = "SavePresetButton"; save.Position = UDim2.fromOffset(8 * unit, 44 * unit); save.TextSize = 14 * unit
-        local scroll = create("ScrollingFrame", { Name = "PresetList", Position = UDim2.fromOffset(8 * unit, 76 * unit),
-            Size = UDim2.new(1, -16 * unit, 0, listHeight), BackgroundTransparency = 1, BorderSizePixel = 0,
-            ScrollBarThickness = 2, ScrollBarImageColor3 = theme.muted, CanvasSize = UDim2.fromOffset(0, #names * 32 * unit) }, popup.frame)
-        list(scroll, 0)
-        if #names == 0 then
-            local empty = label(scroll, "No saved presets", UDim2.new(1, 0, 0, 32 * unit), theme.dim)
-            empty.TextSize = 14 * unit
+        local menu, menuCatch = nil, nil
+        local function closeMenu()
+            if menu then menu:Destroy(); menu = nil end
+            if menuCatch then menuCatch:Destroy(); menuCatch = nil end
         end
-        for _, name in ipairs(names) do
-            local itemRow = create("Frame", { Name = "PresetRow", Size = UDim2.new(1, 0, 0, 32 * unit), BackgroundTransparency = 1 }, scroll)
-            local selectPreset = button(itemRow, name, UDim2.new(1, -32 * unit, 1, 0), theme.panel)
-            selectPreset.Name = "LoadPresetButton"; selectPreset.BackgroundTransparency = 1
-            selectPreset.TextXAlignment = Enum.TextXAlignment.Left; selectPreset.TextSize = 14 * unit
-            padding(selectPreset, 0, 4 * unit, 0, 6 * unit)
-            local remove = button(itemRow, "×", UDim2.fromOffset(28 * unit, 28 * unit), theme.panel)
-            remove.Name = "DeletePresetButton"; remove.Position = UDim2.new(1, -28 * unit, 0, 2 * unit)
-            remove.BackgroundTransparency = 1; remove.TextColor3 = theme.muted; remove.TextSize = 18 * unit
-            track(selectPreset.MouseButton1Click, function()
-                local ok = window:LoadPreset(name)
-                if ok then closePopup() else save.Text = "Load failed" end
-            end)
-            track(remove.MouseButton1Click, function()
-                local ok = window:DeletePreset(name)
-                if ok then closePopup(); openProfilePopup() else save.Text = "Delete failed" end
-            end)
+        local function openMenu(anchorButton, items, menuName)
+            closeMenu()
+            menuCatch = create("TextButton", { Name = "PresetMenuCatch", Size = UDim2.fromScale(1, 1),
+                BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 8 }, frame)
+            menu = create("Frame", { Name = menuName or "PresetMenu", BackgroundColor3 = Color3.fromRGB(24, 24, 34),
+                BackgroundTransparency = 0, BorderSizePixel = 0, ZIndex = 9 }, frame)
+            corner(menu, 6 * unit)
+            local menuEdge = stroke(menu, Color3.fromRGB(60, 60, 60)); menuEdge.Transparency = 0.765
+            local itemH, menuW = 26 * unit, 130 * unit
+            for _, entry in ipairs(items) do
+                menuW = math.max(menuW, (referenceTextWidth(entry[1]) + 28) * unit)
+            end
+            menu.Size = UDim2.fromOffset(menuW, #items * itemH + 6 * unit)
+            local relX = anchorButton.AbsolutePosition.X - frame.AbsolutePosition.X + anchorButton.AbsoluteSize.X - menuW
+            local relY = anchorButton.AbsolutePosition.Y - frame.AbsolutePosition.Y + anchorButton.AbsoluteSize.Y + 4 * unit
+            if relX < 2 * unit then relX = 2 * unit end
+            if relY + menu.Size.Y.Offset > frame.Size.Y.Offset then
+                relY = anchorButton.AbsolutePosition.Y - frame.AbsolutePosition.Y - menu.Size.Y.Offset - 4 * unit
+            end
+            menu.Position = UDim2.fromOffset(relX, relY)
+            for index, entry in ipairs(items) do
+                local item = button(menu, entry[1], UDim2.new(1, -8 * unit, 0, itemH - 2 * unit), theme.control)
+                item.Name = "PresetMenuItem"
+                item.Position = UDim2.fromOffset(4 * unit, (3 + (index - 1) * itemH) * unit)
+                item.BackgroundTransparency = 1; item.TextSize = 14 * unit
+                item.TextXAlignment = Enum.TextXAlignment.Left
+                item.ZIndex = 10
+                padding(item, 0, 8 * unit, 0, 8 * unit)
+                track(item.MouseEnter, function()
+                    TweenService:Create(item, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 0.41 }):Play()
+                end)
+                track(item.MouseLeave, function()
+                    TweenService:Create(item, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+                end)
+                track(item.MouseButton1Click, function()
+                    closeMenu()
+                    entry[2]()
+                end)
+            end
+            track(menuCatch.MouseButton1Click, closeMenu)
         end
-        track(save.MouseButton1Click, function()
-            local ok = window:SavePreset(nameInput.Text)
-            if ok then closePopup() else save.Text = "Save failed" end
+        local function separator(y)
+            create("Frame", { Position = UDim2.fromOffset(pad, y), Size = UDim2.new(1, -2 * pad, 0, unit),
+                BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, frame)
+        end
+        -- Header: presets tab plus share, delete and create buttons.
+        local tabIcon = icon(frame, "presets", UDim2.fromOffset(17 * unit, 17 * unit), accent)
+        tabIcon.Name = "PresetsIcon"
+        tabIcon.Position = UDim2.fromOffset(pad + frameX, pad + (H - 17 * unit) / 2)
+        local tabLabel = label(frame, "Presets", UDim2.fromOffset(150 * unit, H), theme.text)
+        tabLabel.Name = "PresetsTitle"; tabLabel.Position = UDim2.fromOffset(pad + frameX + 23 * unit, pad)
+        tabLabel.TextSize = fontPixels(13) * unit
+        local function headerButton(name, glyph)
+            local headerAction = button(frame, "", UDim2.fromOffset(H, H), theme.control)
+            headerAction.Name = name; headerAction.BackgroundTransparency = 1
+            local glyphImage = icon(headerAction, glyph, UDim2.fromOffset(13 * unit, 13 * unit), theme.text)
+            glyphImage.Position = UDim2.fromOffset((H - 13 * unit) / 2, (H - 13 * unit) / 2)
+            return headerAction
+        end
+        local shareButton = headerButton("SharePresetButton", "automatic")
+        local trashButton = headerButton("TrashPresetButton", "trash")
+        local createButton = headerButton("CreatePresetButton", "plus")
+        shareButton.Position = UDim2.fromOffset(width - pad - 3 * H, pad)
+        trashButton.Position = UDim2.fromOffset(width - pad - 2 * H, pad)
+        createButton.Position = UDim2.fromOffset(width - pad - H, pad)
+        separator(pad + H + 5 * unit)
+        local searchY = pad + H + 5 * unit + unit + 6 * unit
+        local sortButton = button(frame, "", UDim2.fromOffset(H, H), theme.control)
+        sortButton.Name = "SortPresetButton"; sortButton.BackgroundTransparency = 1
+        sortButton.Position = UDim2.fromOffset(width - pad - H, searchY)
+        local sortGlyph = icon(sortButton, "sort", UDim2.fromOffset(15 * unit, 15 * unit), theme.muted)
+        sortGlyph.Position = UDim2.fromOffset((H - 15 * unit) / 2, (H - 15 * unit) / 2)
+        local searchBox = create("TextBox", { Name = "PresetSearchInput", Position = UDim2.fromOffset(pad, searchY),
+            Size = UDim2.new(1, -2 * pad - H - 5 * unit, 0, H), BackgroundColor3 = Color3.fromRGB(26, 26, 36),
+            BorderSizePixel = 0, TextColor3 = theme.text, PlaceholderColor3 = theme.muted, PlaceholderText = "Search",
+            Text = query, TextSize = fontPixels(13) * unit, ClearTextOnFocus = false,
+            TextXAlignment = Enum.TextXAlignment.Left }, frame)
+        corner(searchBox, 6 * unit); padding(searchBox, 0, 6 * unit, 0, 25 * unit)
+        local searchGlyph = icon(searchBox, "search", UDim2.fromOffset(13 * unit, 13 * unit), theme.muted)
+        searchGlyph.Position = UDim2.fromOffset(7 * unit, (H - 13 * unit) / 2)
+        separator(searchY + H + 5 * unit)
+        local listY = searchY + H + 5 * unit + unit + 6 * unit
+        local inner = width - 2 * pad
+        local listFrame = create("ScrollingFrame", { Name = "PresetList", Position = UDim2.fromOffset(pad, listY),
+            Size = UDim2.fromOffset(inner, 0), BackgroundTransparency = 1, BorderSizePixel = 0,
+            ScrollBarThickness = 2, ScrollBarImageColor3 = theme.muted, CanvasSize = UDim2.new() }, frame)
+        list(listFrame, rowGap)
+        local function startRename(row)
+            local renameInput = row:FindFirstChild("PresetRenameInput")
+            if renameInput then renameInput.Visible = true; renameInput:CaptureFocus() end
+        end
+        local function rebuild()
+            closeMenu()
+            for _, child in ipairs(listFrame:GetChildren()) do
+                if child:IsA("GuiObject") then child:Destroy() end
+            end
+            local names = window:SortedPresets(query)
+            local active = window._activePreset
+            local total = #names > 0 and (#names * rowH + (#names - 1) * rowGap) or rowH
+            local listH = math.min(300 * unit, total)
+            listFrame.Size = UDim2.fromOffset(inner, listH)
+            listFrame.CanvasSize = UDim2.fromOffset(0, total)
+            local height = listY + listH + pad
+            frame.Size = UDim2.fromOffset(width, height)
+            popup.width, popup.height = width, height
+            updatePopupPosition(popup)
+            if #names == 0 then
+                local empty = label(listFrame, "No saved presets", UDim2.new(1, 0, 0, rowH), theme.dim)
+                empty.Name = "PresetEmpty"; empty.TextSize = 14 * unit
+                return
+            end
+            for _, name in ipairs(names) do
+                local selected = name == active
+                local row = create("Frame", { Name = "PresetRow", Size = UDim2.new(1, 0, 0, rowH),
+                    BackgroundTransparency = 1 }, listFrame)
+                local fill = create("Frame", { Name = "PresetRowFill", Size = UDim2.fromScale(1, 1),
+                    BackgroundColor3 = Color3.fromRGB(26, 26, 36), BorderSizePixel = 0 }, row)
+                corner(fill, 7 * unit)
+                local rowStroke = stroke(fill, selected and accent or Color3.fromRGB(60, 60, 60))
+                rowStroke.Transparency = selected and 0.6 or 0.765
+                local loadButton = button(row, "", UDim2.fromScale(1, 1), theme.control)
+                loadButton.Name = "LoadPresetButton"; loadButton.BackgroundTransparency = 1
+                corner(loadButton, 7 * unit)
+                local nameW = inner - 2 * rowX - 2 * bw - 8 * unit
+                local nameButton = button(row, name, UDim2.fromOffset(nameW, F), theme.control)
+                nameButton.Name = "PresetNameButton"; nameButton.Position = UDim2.fromOffset(rowX, rowY)
+                nameButton.BackgroundTransparency = 1
+                nameButton.TextXAlignment = Enum.TextXAlignment.Left
+                nameButton.TextSize = fontPixels(13) * unit
+                nameButton.TextColor3 = selected and theme.text or theme.muted
+                nameButton.TextTruncate = Enum.TextTruncate.AtEnd
+                nameButton.ZIndex = 2
+                local moreButton = button(row, "", UDim2.fromOffset(bw, bh), theme.control)
+                moreButton.Name = "PresetMoreButton"; moreButton.BackgroundTransparency = 1
+                moreButton.Position = UDim2.fromOffset(inner - rowX - 2 * bw, (rowH - bh) / 2)
+                corner(moreButton, 7 * unit); moreButton.ZIndex = 2
+                local moreGlyph = icon(moreButton, "more", UDim2.fromOffset(13 * unit, 13 * unit), theme.text)
+                moreGlyph.Position = UDim2.fromOffset((bw - 13 * unit) / 2, (bh - 13 * unit) / 2)
+                local actionButton = button(row, "", UDim2.fromOffset(bw, bh), theme.control)
+                actionButton.Name = "PresetActionButton"; actionButton.BackgroundTransparency = 1
+                actionButton.Position = UDim2.fromOffset(inner - rowX - bw, (rowH - bh) / 2)
+                corner(actionButton, 7 * unit); actionButton.ZIndex = 2
+                local actionGlyph = icon(actionButton, selected and "save" or "load",
+                    UDim2.fromOffset(13 * unit, 13 * unit), selected and theme.text or theme.muted)
+                actionGlyph.Position = UDim2.fromOffset((bw - 13 * unit) / 2, (bh - 13 * unit) / 2)
+                local renameInput = create("TextBox", { Name = "PresetRenameInput", Size = UDim2.fromOffset(nameW, F),
+                    BackgroundColor3 = Color3.fromRGB(33, 33, 50), BorderSizePixel = 0, TextColor3 = theme.text,
+                    Text = name, TextSize = fontPixels(13) * unit, ClearTextOnFocus = false,
+                    TextXAlignment = Enum.TextXAlignment.Left, Visible = false, ZIndex = 3 }, row)
+                renameInput.Position = UDim2.fromOffset(rowX, rowY)
+                corner(renameInput, 4 * unit); padding(renameInput, 0, 4 * unit, 0, 4 * unit)
+                for _, hoverTarget in ipairs({ loadButton, nameButton, moreButton, actionButton }) do
+                    track(hoverTarget.MouseEnter, function()
+                        TweenService:Create(hoverTarget, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 0.59 }):Play()
+                    end)
+                    track(hoverTarget.MouseLeave, function()
+                        TweenService:Create(hoverTarget, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+                    end)
+                end
+                local function loadRow()
+                    if window:LoadPreset(name) then closePopup() end
+                end
+                track(loadButton.MouseButton1Click, loadRow)
+                track(nameButton.MouseButton1Click, function()
+                    if window._activePreset == name then startRename(row) else loadRow() end
+                end)
+                track(renameInput.FocusLost, function()
+                    renameInput.Visible = false
+                    if window:RenamePreset(name, renameInput.Text) then rebuild()
+                    else renameInput.Text = name end
+                end)
+                track(actionButton.MouseButton1Click, function()
+                    if window._activePreset == name then
+                        window:SavePreset(name)
+                        rebuild()
+                    else loadRow() end
+                end)
+                track(moreButton.MouseButton1Click, function()
+                    openMenu(moreButton, {
+                        { "Load", loadRow },
+                        { "Save current", function() window:SavePreset(name); rebuild() end },
+                        { "Rename", function() startRename(row) end },
+                        { "Duplicate", function() window:DuplicatePreset(name); rebuild() end },
+                        { "Delete", function() window:DeletePreset(name); rebuild() end },
+                    }, "PresetRowMenu")
+                end)
+            end
+        end
+        track(createButton.MouseButton1Click, function()
+            local created = window:CreatePreset()
+            if created then
+                query = ""
+                searchBox.Text = ""
+                rebuild()
+                for _, child in ipairs(listFrame:GetChildren()) do
+                    if child.Name == "PresetRow" then
+                        local candidate = child:FindFirstChild("PresetNameButton")
+                        if candidate and candidate.Text == created then startRename(child) end
+                    end
+                end
+            end
         end)
+        track(trashButton.MouseButton1Click, function()
+            if window._activePreset then window:DeletePreset(window._activePreset) end
+            rebuild()
+        end)
+        track(shareButton.MouseButton1Click, function()
+            local json = window:ExportPresetJSON(window._activePreset)
+            if json and type(setclipboard) == "function" then pcall(setclipboard, json) end
+        end)
+        track(sortButton.MouseButton1Click, function()
+            openMenu(sortButton, {
+                { "Newest", function() window:SetPresetSort(1); rebuild() end },
+                { "Recently modified", function() window:SetPresetSort(2); rebuild() end },
+                { "Alphabetical", function() window:SetPresetSort(3); rebuild() end },
+            }, "PresetSortMenu")
+        end)
+        track(searchBox:GetPropertyChangedSignal("Text"), function()
+            query = searchBox.Text
+            window._presetSearchText = query
+            rebuild()
+        end)
+        rebuild()
         updatePopupPosition(popup)
-        local appear = create("UIScale", { Scale = 0.96 }, popup.frame)
+        local appear = create("UIScale", { Scale = 0.96 }, frame)
         TweenService:Create(appear, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
     end
     bind(window, profileButton.MouseButton1Click, openProfilePopup)
@@ -1324,7 +1786,7 @@ function Library:CreateWindow(options)
         local unit = scale.Scale * 0.75
         local popup = { anchor = anchor, width = 283 * unit, height = 325 * unit, placement = "below", gap = 5 * scale.Scale, referenceFit = true, connections = {} }
         popup.frame = create("Frame", { Name = "ColorPickerPopup", Size = UDim2.fromOffset(popup.width, popup.height),
-            BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.09, BorderSizePixel = 0 }, popupLayer)
+            BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0, BorderSizePixel = 0 }, popupLayer)
         corner(popup.frame, 15 * unit)
         local outline = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); outline.Transparency = 0.765
         window._popup = popup
@@ -1576,7 +2038,7 @@ function Library:CreateWindow(options)
             width = math.min(math.max(width, math.min(limit, #title * 8 * unit)) + 20 * unit, math.max(80 * unit, popupLayer.AbsoluteSize.X - 6 * unit))
             local height = math.min((30 + reference.fontHeight * (1 + lines)) * unit, math.max(40 * unit, popupLayer.AbsoluteSize.Y - 6 * unit))
             local frame = create("CanvasGroup", { Name = "DescriptionTooltip", Size = UDim2.fromOffset(width, height),
-                BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.04,
+                BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0,
                 GroupTransparency = 1, BorderSizePixel = 0 }, popupLayer)
             corner(frame, 10 * unit); local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
             local heading = label(frame, title, UDim2.new(1, -20 * unit, 0, reference.fontHeight * unit), theme.text)
@@ -1609,7 +2071,7 @@ function Library:CreateWindow(options)
         local popup = { anchor = anchor, width = 250 * unit, height = 205 * unit,
             placement = "below", gap = 5 * unit, kind = "BindingEditor", connections = {} }
         popup.frame = create("Frame", { Name = "BindingEditor", Size = UDim2.fromOffset(popup.width, popup.height),
-            BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.04, BorderSizePixel = 0 }, popupLayer)
+            BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0, BorderSizePixel = 0 }, popupLayer)
         corner(popup.frame, 15 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
         self._popup = popup
         popup.cleanup = function()
@@ -2500,7 +2962,7 @@ function Library:CreateWindow(options)
                     local maxHeight = playersStyle and math.min(300 * uiScale, popupLayer.AbsoluteSize.Y - 12 * uiScale) or (popupLayer.AbsoluteSize.Y - 12 * uiScale)
                     local height = math.min(fullHeight, math.max(rowHeight + 14 * uiScale, maxHeight))
                     local frame = create("Frame", { Name = "DropdownPopup", Size = UDim2.fromOffset(width, height),
-                        BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.09,
+                        BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0,
                         BorderSizePixel = 0, ClipsDescendants = true }, popupLayer)
                     corner(frame, 8 * uiScale); local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
                     local scroll = create("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
@@ -2677,7 +3139,7 @@ function Library:CreateWindow(options)
                         local popup = { anchor = modeButton, width = 140 * unit, height = 110 * unit,
                             placement = "below", gap = 5 * unit, connections = {} }
                         popup.frame = create("Frame", { Name = "KeybindModePopup", Size = UDim2.fromOffset(popup.width, popup.height),
-                            BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.09, BorderSizePixel = 0 }, popupLayer)
+                            BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0, BorderSizePixel = 0 }, popupLayer)
                         corner(popup.frame, 8 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
                         window._popup = popup
                         local function track(signal, fn) table.insert(popup.connections, signal:Connect(fn)) end
