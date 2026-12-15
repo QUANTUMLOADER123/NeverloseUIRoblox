@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "3.7.0", Flags = {} }
+local Library = { Version = "3.8.0", Flags = {} }
 -- Port of the unit-scale geometry in menu_core.h and players_ui.h. Roblox
 -- UIScale scales this coordinate system as a whole. Font metrics are from
 -- the supplied NotoSans-Regular.ttf at 13px/10px (FreeType: 18px/14px).
@@ -159,7 +159,163 @@ end
 
 function Library:CreateWindow(options)
     options = options or {}
-    local window = { Flags = {}, _connections = {}, _tabs = {}, _sections = {}, _destroyed = false }
+    local window = { Flags = {}, _connections = {}, _tabs = {}, _sections = {}, _destroyed = false,
+        _configFields = {}, _configOrder = {}, _presets = {} }
+    -- Configs contain only explicitly registered control flags, never arbitrary
+    -- executor state. Validation happens before applying any value.
+    local function registerConfigField(flag, get, set, validate)
+        if not flag then return end
+        assert(type(flag) == "string" and flag ~= "", "Flag must be a non-empty string")
+        if not window._configFields[flag] then table.insert(window._configOrder, flag) end
+        window._configFields[flag] = { get = get, set = set, validate = validate }
+    end
+    local function encodeConfigValue(value)
+        local kind = typeof(value)
+        if value == nil then return { type = "nil" } end
+        if kind == "boolean" or kind == "string" then return { type = kind, value = value } end
+        if kind == "number" then
+            assert(value == value and value ~= math.huge and value ~= -math.huge, "Non-finite config value")
+            return { type = kind, value = value }
+        end
+        if kind == "Color3" then return { type = "Color3", r = value.R, g = value.G, b = value.B } end
+        if kind == "EnumItem" and value.EnumType == Enum.KeyCode then return { type = "KeyCode", value = value.Name } end
+        if kind == "table" then
+            local result = { type = "array", value = {} }
+            for i, element in ipairs(value) do result.value[i] = encodeConfigValue(element) end
+            return result
+        end
+        error("Unsupported config value: " .. tostring(kind))
+    end
+    local function decodeConfigValue(data, depth)
+        assert(type(data) == "table" and type(data.type) == "string", "Invalid config value")
+        assert(depth <= 2, "Config nesting is too deep")
+        local kind, value = data.type, data.value
+        if kind == "nil" then return nil end
+        if kind == "boolean" or kind == "string" then assert(type(value) == kind, "Invalid " .. kind); return value end
+        if kind == "number" then
+            assert(type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge, "Invalid number")
+            return value
+        end
+        if kind == "Color3" then
+            for _, channel in ipairs({ data.r, data.g, data.b }) do
+                assert(type(channel) == "number" and channel == channel and channel >= 0 and channel <= 1, "Invalid color")
+            end
+            assert(data.r ~= nil and data.g ~= nil and data.b ~= nil, "Missing color channel")
+            return Color3.new(data.r, data.g, data.b)
+        end
+        if kind == "KeyCode" then
+            assert(type(value) == "string" and #value <= 80, "Invalid key code")
+            local ok, key = pcall(function() return Enum.KeyCode[value] end)
+            assert(ok and key and typeof(key) == "EnumItem" and key.EnumType == Enum.KeyCode, "Unknown key code")
+            return key
+        end
+        if kind == "array" then
+            assert(type(value) == "table" and #value <= 1024, "Invalid array")
+            local result, count = {}, 0
+            for index in pairs(value) do
+                assert(type(index) == "number" and index >= 1 and index % 1 == 0 and index <= #value, "Invalid array index")
+                count = count + 1
+            end
+            assert(count == #value, "Sparse array")
+            for i, element in ipairs(value) do
+                result[i] = decodeConfigValue(element, depth + 1)
+                assert(result[i] ~= nil and typeof(result[i]) ~= "table", "Invalid array item")
+            end
+            return result
+        end
+        error("Unknown config type: " .. kind)
+    end
+    function window:ExportConfig()
+        local values = {}
+        for _, flag in ipairs(self._configOrder) do
+            values[flag] = encodeConfigValue(self._configFields[flag].get())
+        end
+        return { version = 1, values = values }
+    end
+    function window:ImportConfig(data, silent)
+        if self._destroyed then return false, "Window is destroyed" end
+        local pending = {}
+        local ok, err = pcall(function()
+            assert(type(data) == "table" and data.version == 1 and type(data.values) == "table", "Invalid config format or version")
+            for _, flag in ipairs(self._configOrder) do
+                local encoded, field = data.values[flag], self._configFields[flag]
+                if encoded ~= nil then
+                    local value = decodeConfigValue(encoded, 0)
+                    assert(field.validate(value), "Invalid value for flag " .. flag)
+                    table.insert(pending, { field = field, value = value })
+                end
+            end
+        end)
+        if not ok then return false, tostring(err) end
+        for _, entry in ipairs(pending) do entry.field.set(entry.value, silent == true) end
+        return true
+    end
+    function window:EncodeConfig()
+        return game:GetService("HttpService"):JSONEncode(self:ExportConfig())
+    end
+    function window:DecodeConfig(json, silent)
+        if type(json) ~= "string" or #json > 1048576 then return false, "Invalid config JSON" end
+        local ok, result = pcall(function() return game:GetService("HttpService"):JSONDecode(json) end)
+        if not ok then return false, tostring(result) end
+        return self:ImportConfig(result, silent)
+    end
+    function window:SavePreset(name)
+        if type(name) ~= "string" or #name == 0 or #name > 64 then return false, "Invalid preset name" end
+        self._presets[name] = self:ExportConfig()
+        self:SetProfile(name)
+        return true
+    end
+    function window:LoadPreset(name, silent)
+        local preset = self._presets[name]
+        if not preset then return false, "Preset not found" end
+        local ok, err = self:ImportConfig(preset, silent)
+        if ok then self:SetProfile(name) end
+        return ok, err
+    end
+    function window:DeletePreset(name)
+        if not self._presets[name] then return false end
+        self._presets[name] = nil
+        return true
+    end
+    function window:ListPresets()
+        local result = {}
+        for name in pairs(self._presets) do table.insert(result, name) end
+        table.sort(result)
+        return result
+    end
+    -- File persistence is opt-in and restricted to this library's directory.
+    local function presetPath(name)
+        if type(name) ~= "string" or #name < 1 or #name > 64 or not name:match("^[%w _%-]+$") then
+            return nil, "File preset name must use letters, digits, spaces, hyphens or underscores"
+        end
+        return "NeverloseUI/" .. name .. ".json"
+    end
+    function window:SavePresetFile(name)
+        local path, err = presetPath(name)
+        if not path then return false, err end
+        if type(writefile) ~= "function" or type(makefolder) ~= "function" or type(isfolder) ~= "function" then
+            return false, "Executor file API unavailable"
+        end
+        local ok, failure = pcall(function()
+            if not isfolder("NeverloseUI") then makefolder("NeverloseUI") end
+            writefile(path, self:EncodeConfig())
+        end)
+        if not ok then return false, tostring(failure) end
+        return true
+    end
+    function window:LoadPresetFile(name, silent)
+        local path, err = presetPath(name)
+        if not path then return false, err end
+        if type(readfile) ~= "function" then return false, "Executor file API unavailable" end
+        local ok, data = pcall(readfile, path)
+        if not ok then return false, tostring(data) end
+        local loaded, failure = self:DecodeConfig(data, silent)
+        if loaded then
+            self._presets[name] = self:ExportConfig()
+            self:SetProfile(name)
+        end
+        return loaded, failure
+    end
     local accent = typeof(options.Accent) == "Color3" and options.Accent or theme.accent
     local menuKey = options.Keybind or Enum.KeyCode.RightShift
     local gui = create("ScreenGui", { Name = "NeverloseUI", ResetOnSpawn = false, IgnoreGuiInset = false,
@@ -395,6 +551,59 @@ function Library:CreateWindow(options)
         gui:Destroy()
     end
     function window:SetProfile(name) profileText.Text = tostring(name or "Default") end
+    local profileButton = button(profile, "", UDim2.fromScale(1, 1), theme.background)
+    profileButton.Name = "ProfileButton"; profileButton.BackgroundTransparency = 1
+    local function openProfilePopup()
+        if window._popup and window._popup.anchor == profileButton then closePopup(); return end
+        closePopup()
+        local unit, names = scale.Scale, window:ListPresets()
+        local listHeight = math.min(6, math.max(1, #names)) * 32 * unit
+        local popup = { anchor = profileButton, width = 225 * unit, height = 82 * unit + listHeight, connections = {} }
+        popup.frame = create("Frame", { Name = "ProfilePopup", Size = UDim2.fromOffset(popup.width, popup.height),
+            BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.08, BorderSizePixel = 0 }, popupLayer)
+        corner(popup.frame, 15 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
+        window._popup = popup
+        local function track(signal, fn) table.insert(popup.connections, signal:Connect(fn)) end
+        track(profileButton:GetPropertyChangedSignal("AbsolutePosition"), function() updatePopupPosition(popup) end)
+        track(profileButton:GetPropertyChangedSignal("AbsoluteSize"), closePopup)
+        local nameInput = create("TextBox", { Name = "PresetNameInput", Position = UDim2.fromOffset(8 * unit, 8 * unit),
+            Size = UDim2.new(1, -16 * unit, 0, 30 * unit), BackgroundColor3 = theme.control, BorderSizePixel = 0,
+            TextColor3 = theme.text, PlaceholderColor3 = theme.muted, PlaceholderText = "Preset name", Text = profileText.Text,
+            TextSize = 15 * unit, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left }, popup.frame)
+        corner(nameInput, 5 * unit); padding(nameInput, 0, 6 * unit, 0, 8 * unit)
+        local save = button(popup.frame, "Save current", UDim2.new(1, -16 * unit, 0, 28 * unit), theme.control)
+        save.Name = "SavePresetButton"; save.Position = UDim2.fromOffset(8 * unit, 44 * unit); save.TextSize = 14 * unit
+        local scroll = create("ScrollingFrame", { Name = "PresetList", Position = UDim2.fromOffset(8 * unit, 76 * unit),
+            Size = UDim2.new(1, -16 * unit, 0, listHeight), BackgroundTransparency = 1, BorderSizePixel = 0,
+            ScrollBarThickness = 2, ScrollBarImageColor3 = theme.muted, CanvasSize = UDim2.fromOffset(0, #names * 32 * unit) }, popup.frame)
+        list(scroll, 0)
+        if #names == 0 then
+            local empty = label(scroll, "No saved presets", UDim2.new(1, 0, 0, 32 * unit), theme.dim)
+            empty.TextSize = 14 * unit
+        end
+        for _, name in ipairs(names) do
+            local itemRow = create("Frame", { Name = "PresetRow", Size = UDim2.new(1, 0, 0, 32 * unit), BackgroundTransparency = 1 }, scroll)
+            local selectPreset = button(itemRow, name, UDim2.new(1, -32 * unit, 1, 0), theme.panel)
+            selectPreset.Name = "LoadPresetButton"; selectPreset.BackgroundTransparency = 1
+            selectPreset.TextXAlignment = Enum.TextXAlignment.Left; selectPreset.TextSize = 14 * unit
+            padding(selectPreset, 0, 4 * unit, 0, 6 * unit)
+            local remove = button(itemRow, "×", UDim2.fromOffset(28 * unit, 28 * unit), theme.panel)
+            remove.Name = "DeletePresetButton"; remove.Position = UDim2.new(1, -28 * unit, 0, 2 * unit)
+            remove.BackgroundTransparency = 1; remove.TextColor3 = theme.muted; remove.TextSize = 18 * unit
+            track(selectPreset.MouseButton1Click, function() window:LoadPreset(name); closePopup() end)
+            track(remove.MouseButton1Click, function()
+                window:DeletePreset(name); closePopup(); openProfilePopup()
+            end)
+        end
+        track(save.MouseButton1Click, function()
+            local ok = window:SavePreset(nameInput.Text)
+            if ok then closePopup() end
+        end)
+        updatePopupPosition(popup)
+        local appear = create("UIScale", { Scale = 0.96 }, popup.frame)
+        TweenService:Create(appear, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+    end
+    bind(window, profileButton.MouseButton1Click, openProfilePopup)
     bind(window, close.MouseButton1Click, function() window:SetVisible(false) end)
     bind(window, UserInputService.InputBegan, function(input, processed)
         if not processed and not window._capturingKey and input.KeyCode == menuKey then window:Toggle() end
@@ -947,6 +1156,9 @@ function Library:CreateWindow(options)
                     if not silent then callback(opts.AlphaCallback, alpha) end
                 end
                 item:SetAlpha(alpha, true)
+                registerConfigField(opts.AlphaFlag, function() return item:GetAlpha() end,
+                    function(v, silent) item:SetAlpha(v, silent) end,
+                    function(v) return type(v) == "number" and v >= 0 and v <= 1 end)
             end
             local function attachColor(container, opts, rightOffset, item)
                 if typeof(opts.Color) ~= "Color3" then return end
@@ -964,6 +1176,8 @@ function Library:CreateWindow(options)
                     if not silent then callback(opts.ColorCallback, value) end
                 end
                 item:SetColor(selectedColor, true)
+                registerConfigField(opts.ColorFlag, function() return item:GetColor() end,
+                    function(v, silent) item:SetColor(v, silent) end, function(v) return typeof(v) == "Color3" end)
                 installAlpha(item, swatch, opts)
                 bind(window, swatch.MouseButton1Click, function()
                     openColorPicker(swatch, function() return item:GetColor() end, function(v) item:SetColor(v) end,
@@ -979,6 +1193,13 @@ function Library:CreateWindow(options)
                     if not silent then callback(fn, value) end
                 end
                 result:Set(initial, true)
+                local initialKind = typeof(initial)
+                registerConfigField(flag, function() return result:Get() end,
+                    function(v, silent) result:Set(v, silent) end,
+                    function(v)
+                        if result._configValidate then return result._configValidate(v) end
+                        return typeof(v) == initialKind
+                    end)
                 return result
             end
             function section:Label(text)
@@ -1124,6 +1345,16 @@ function Library:CreateWindow(options)
                 end
                 local item = control(opts.Flag, multi and {} or nil, function(value) selectedLabel.Text = display(value) end, opts.Callback)
                 local originalSet, originalGet = item.Set, item.Get
+                item._configValidate = function(value)
+                    if not multi then return value == nil or table.find(items, value) ~= nil end
+                    if type(value) ~= "table" then return false end
+                    local seen = {}
+                    for _, v in ipairs(value) do
+                        if not table.find(items, v) or seen[v] then return false end
+                        seen[v] = true
+                    end
+                    return true
+                end
                 function item:Get()
                     local value = originalGet(self)
                     return multi and copy(value or {}) or value
@@ -1273,6 +1504,7 @@ function Library:CreateWindow(options)
                     modeButton.Name = "KeybindMode"; modeButton.Position = UDim2.new(1, -140, 0.5, -12)
                 end
                 local item = control(opts.Flag, opts.Default or Enum.KeyCode.Unknown, function(value) keyButton.Text = inputName(value) end, opts.Changed)
+                item._configValidate = function(value) return typeof(value) == "EnumItem" and value.EnumType == Enum.KeyCode end
                 local function normalizeMode(value)
                     if type(value) ~= "string" then return nil end
                     local key = string.lower(value)
@@ -1294,6 +1526,9 @@ function Library:CreateWindow(options)
                 setFlag(window, opts.ActiveFlag, false)
                 setFlag(window, opts.ModeFlag, mode)
                 if modeButton then modeButton.Text = mode end
+                registerConfigField(opts.ModeFlag, function() return mode end,
+                    function(v, silent) item:SetMode(v, silent) end,
+                    function(v) return normalizeMode(v) ~= nil end)
                 function item:SetMode(value, silent)
                     local nextMode = normalizeMode(value)
                     if not nextMode or nextMode == mode then return end

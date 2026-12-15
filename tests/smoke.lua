@@ -43,6 +43,7 @@ colorMeta.__index = { ToHSV = function(c)
     return h, max == 0 and 0 or delta / max, max
 end }
 Color3 = {
+    new = function(r, g, b) return setmetatable({ R = r, G = g, B = b, __color = true }, colorMeta) end,
     fromRGB = function(r, g, b) return setmetatable({ R = r / 255, G = g / 255, B = b / 255, __color = true }, colorMeta) end,
     fromHSV = function(h, s, v)
         local i = math.floor((h % 1) * 6)
@@ -499,6 +500,65 @@ input.InputBegan:Fire(press, false); assert(modalKey:IsActive() and lastState ==
 input.InputEnded:Fire(press); assert(not modalKey:IsActive() and lastState == false)
 input.InputBegan:Fire(press, false); assert(modalKey:IsActive())
 input.WindowFocusReleased:Fire(); assert(not modalKey:IsActive() and lastState == false)
+-- Snapshots contain only registered flags and validate every value before applying.
+local snapshot = window:ExportConfig()
+assert(snapshot.version == 1 and snapshot.values.s.type == "number" and snapshot.values.tint.type == "Color3")
+assert(snapshot.values.key.type == "KeyCode" and snapshot.values.mode.value == "Hold" and snapshot.values.active == nil)
+local oldSlider = slider:Get()
+toggle:Set(false, true); slider:Set(2, true); color:Set(Color3.fromRGB(1, 2, 3), true); color:SetAlpha(0.1, true)
+keybind:Set(Enum.KeyCode.Z, true); modalKey:SetMode("Toggle", true)
+local ok, err = window:ImportConfig(snapshot, true)
+assert(ok, err); assert(slider:Get() == oldSlider and math.floor(color:Get().R * 255 + 0.5) == 60)
+assert(color:GetAlpha() == 0.4 and keybind:Get() == Enum.KeyCode.G and modalKey:GetMode() == "Hold")
+local before = slider:Get()
+local invalid = window:ExportConfig(); invalid.values.s = { type = "number", value = 2 }; invalid.values.tint = { type = "Color3", r = 7, g = 0, b = 0 }
+assert(not window:ImportConfig(invalid) and slider:Get() == before)
+local invalidMulti = window:ExportConfig(); invalidMulti.values.multi = { type = "array", value = { { type = "string", value = "not available" } } }
+assert(not window:ImportConfig(invalidMulti))
+assert(window:SavePreset("A") and window:SavePreset("B")); assert(table.concat(window:ListPresets(), ",") == "A,B")
+slider:Set(0, true); assert(window:LoadPreset("A", true) and slider:Get() == before)
+assert(window:DeletePreset("B") and not window:DeletePreset("B"))
+local profileButton
+for _, object in ipairs(instances) do if object.Name == "ProfileButton" and not object._destroyed then profileButton = object end end
+assert(profileButton); profileButton.MouseButton1Click:Fire(); assert(window._popup and window._popup.frame.Name == "ProfilePopup")
+local popupFrame = window._popup.frame
+local nameInput, saveButton = popupFrame:FindFirstChild("PresetNameInput"), popupFrame:FindFirstChild("SavePresetButton")
+assert(nameInput and saveButton); nameInput.Text = "From UI"; saveButton.MouseButton1Click:Fire()
+assert(not window._popup and table.find(window:ListPresets(), "From UI"))
+profileButton.MouseButton1Click:Fire(); popupFrame = window._popup.frame
+local presetList = popupFrame:FindFirstChild("PresetList")
+local loadButton, deleteButton
+for _, entry in ipairs(presetList:GetChildren()) do
+    if entry.Name == "PresetRow" then
+        local candidate = entry:FindFirstChild("LoadPresetButton")
+        if candidate and candidate.Text == "From UI" then loadButton = candidate; deleteButton = entry:FindFirstChild("DeletePresetButton") end
+    end
+end
+assert(loadButton and deleteButton)
+slider:Set(0, true); loadButton.MouseButton1Click:Fire()
+assert(not window._popup and slider:Get() == before)
+profileButton.MouseButton1Click:Fire(); popupFrame = window._popup.frame
+presetList = popupFrame:FindFirstChild("PresetList")
+for _, entry in ipairs(presetList:GetChildren()) do
+    if entry.Name == "PresetRow" then
+        local candidate = entry:FindFirstChild("LoadPresetButton")
+        if candidate and candidate.Text == "From UI" then deleteButton = entry:FindFirstChild("DeletePresetButton") end
+    end
+end
+deleteButton.MouseButton1Click:Fire()
+assert(not table.find(window:ListPresets(), "From UI") and window._popup and window._popup.frame.Name == "ProfilePopup")
+profileButton.MouseButton1Click:Fire(); assert(not window._popup)
+local jsonData, disk = nil, {}
+services.HttpService = { JSONEncode = function(_, data) jsonData = data; return "test-json" end,
+    JSONDecode = function(_, text) assert(text == "test-json"); return jsonData end }
+assert(not window:DecodeConfig("bad")); assert(not window:SavePresetFile("../escape"))
+makefolder = function(name) assert(name == "NeverloseUI") end
+isfolder = function() return false end
+writefile = function(path, text) disk[path] = text end
+readfile = function(path) assert(disk[path], "missing"); return disk[path] end
+assert(window:SavePresetFile("Safe-1")); slider:Set(0, true)
+assert(window:LoadPresetFile("Safe-1", true) and slider:Get() == before)
+makefolder, isfolder, writefile, readfile = nil, nil, nil, nil
 local keyButton = keyRow:FindFirstChild("KeybindButton"); keyButton.MouseButton1Click:Fire(); assert(window._capturingKey)
 window:SetVisible(false); assert(not window._capturingKey and keyButton.Text == "X")
 window:SetVisible(true)

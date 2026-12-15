@@ -18,6 +18,10 @@ local Window = Library:CreateWindow({
     BlurIntensity = 1,
     Keybind = Enum.KeyCode.RightShift,
 })
+-- Click the profile control in the header to save/load presets in this session.
+-- Optional executor file persistence (only call when desired):
+-- Window:SavePresetFile("MyPreset")
+-- Window:LoadPresetFile("MyPreset")
 local function changed(name)
     return function(value) print(name, value) end
 end
