@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "4.1.2", Flags = {} }
+local Library = { Version = "4.1.3", Flags = {} }
 -- Port of the unit-scale geometry in menu_core.h and players_ui.h. Roblox
 -- UIScale scales this coordinate system as a whole. Font metrics are from
 -- the supplied NotoSans-Regular.ttf at 13px/10px (FreeType: 18px/14px).
@@ -53,12 +53,13 @@ local theme = {
     muted = Color3.fromRGB(164, 164, 169),
     dim = Color3.fromRGB(102, 104, 113),
 }
--- The supplied reference uses Noto Sans Regular, Medium and SemiBold.
--- This is Roblox's published Noto Sans font family, not a downloaded local file.
+-- The reference renders its bundled Noto Sans faces with FreeType hinting.
+-- Roblox's text rasterizer is different: its Regular face looks too thin at
+-- these small sizes. Use Medium for body text and SemiBold for navigation as
+-- a visual approximation, without increasing the text sizes.
 local function makeFont(weight)
     return Font.new("rbxassetid://12187370747", weight, Enum.FontStyle.Normal)
 end
-local regularFont = makeFont(Enum.FontWeight.Regular)
 local mediumFont = makeFont(Enum.FontWeight.Medium)
 local semiboldFont = makeFont(Enum.FontWeight.SemiBold)
 -- Use the nominal text sizes in the Roblox client. Scaling by the font's
@@ -85,7 +86,7 @@ local function create(class, properties, parent)
     local object = Instance.new(class)
     for key, value in pairs(properties or {}) do object[key] = value end
     if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
-        object.FontFace = regularFont
+        object.FontFace = mediumFont
     end
     if parent and object:IsA("GuiObject") and (not properties or properties.LayoutOrder == nil) then
         childOrder[parent] = (childOrder[parent] or 0) + 1
@@ -1692,7 +1693,7 @@ function Library:CreateWindow(options)
         navIcon.Name = "NavigationIcon"
         navIcon.Position = UDim2.new(0, 10, 0.5, -6.5); navIcon.ImageTransparency = 0.4
         local navText = label(navButton, tab.Name, UDim2.new(1, -43, 1, 0), theme.text)
-        navText.Position = UDim2.fromOffset(35, 0); navText.TextSize = fontPixels(13, "medium"); navText.FontFace = mediumFont; navText.TextTransparency = 0.4
+        navText.Position = UDim2.fromOffset(35, 0); navText.TextSize = fontPixels(13, "semibold"); navText.FontFace = semiboldFont; navText.TextTransparency = 0.4
         if parentTab and not parentTab._expanded then navText.TextTransparency = 1; navIcon.ImageTransparency = 1 end
         local page = create("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false,
             BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = theme.dim, CanvasSize = UDim2.new() }, pages)

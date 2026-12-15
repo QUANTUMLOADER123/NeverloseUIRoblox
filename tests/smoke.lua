@@ -222,7 +222,7 @@ assert(contentSurface and math.abs(contentSurface.BackgroundTransparency - (1 - 
 assert(window.Root.BackgroundColor3.R == 5/255 and window.Root.BackgroundTransparency == 0.14)
 local tab = window:CreateTab({ Name = "Main", Category = "GENERAL" })
 assert(tab._navIcon:IsA("ImageLabel") and tab._navIcon.Image:find("rbxassetid://", 1, true))
-assert(tab._navText.FontFace.Family == "rbxassetid://12187370747" and tab._navText.FontFace.Weight == Enum.FontWeight.Medium)
+assert(tab._navText.FontFace.Family == "rbxassetid://12187370747" and tab._navText.FontFace.Weight == Enum.FontWeight.SemiBold)
 local sidebar = window.Root:FindFirstChild("Sidebar")
 do
     local subtitle = sidebar and sidebar:FindFirstChild("Subtitle")
@@ -333,7 +333,7 @@ local playerCaption, playerMark
 for _, child in ipairs(playerOption:GetChildren()) do
     if child:IsA("TextLabel") then playerCaption = child elseif child:IsA("ImageLabel") then playerMark = child end
 end
-assert(playerCaption.TextSize == 13 and playerCaption.Position.X.Offset == 12 and not playerMark.Visible)
+assert(playerCaption.TextSize == 13 and playerCaption.FontFace.Weight == Enum.FontWeight.Medium and playerCaption.Position.X.Offset == 12 and not playerMark.Visible)
 window._closePopup()
 playerSection:MultiDropdown({ Name = "Flags", Items = { "Visible", "Hidden" } })
 local multiPlayerRow = playerSection._entries[#playerSection._entries].object
@@ -393,7 +393,7 @@ assert(section._entries[1].object.Size.Y.Offset == 24)
 assert(not section._entries[1].separator.Visible and section._entries[2].separator.Visible)
 local controlLabel
 for _, child in ipairs(section._entries[1].object:GetChildren()) do if child:IsA("TextLabel") then controlLabel = child end end
-assert(controlLabel and controlLabel.TextSize == 13)
+assert(controlLabel and controlLabel.TextSize == 13 and controlLabel.FontFace.Weight == Enum.FontWeight.Medium)
 trigger.MouseButton1Click:Fire()
 assert(window._popup and window._popup.frame.Name == "DropdownPopup")
 assert(window._popup.frame.Parent.Name == "PopupLayer")
@@ -876,7 +876,7 @@ for _, object in ipairs(instances) do
     if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
         assert(object.FontFace and object.FontFace.Family == "rbxassetid://12187370747", "wrong font for " .. (object.Name or object._class))
         local weight = object.FontFace.Weight
-        assert(weight == Enum.FontWeight.Regular or weight == Enum.FontWeight.Medium or weight == Enum.FontWeight.SemiBold)
+        assert(weight == Enum.FontWeight.Medium or weight == Enum.FontWeight.SemiBold)
         checkedFonts = checkedFonts + 1
     end
 end
