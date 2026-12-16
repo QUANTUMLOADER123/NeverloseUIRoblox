@@ -109,6 +109,31 @@ Demo:Textbox({ Name = "Profile name", Flag = "profile", Default = "Default", Cal
 Demo:Keybind({ Name = "Action key", Flag = "action_key", Default = Enum.KeyCode.F, Mode = "Toggle", ActiveFlag = "action_active",
     Callback = function(key, active) print("Action", key, active) end, Changed = changed("Key changed") })
 Demo:Button({ Name = "Print flags", Callback = function() for name, value in pairs(Window.Flags) do print(name, value) end end })
+-- Settings showcase: "..." buttons and Popper rows open the settings popup;
+-- an element with a colorpicker keeps its settings inside the picker popup.
+Demo:Popper({ Name = "World ESP", Description = "Arrow row opens the settings popup",
+    Settings = {
+        { Type = "Toggle", Name = "Grenade Trajectory", Flag = "world_grenade", Default = true },
+        { Type = "Toggle", Name = "Grenade Proximity Warnings", Flag = "world_warn", Default = true },
+    } })
+Demo:Toggle({ Name = "Bomb Timer", Flag = "bomb_timer", Default = true, Callback = changed("Bomb timer"),
+    Settings = {
+        { Type = "Toggle", Name = "Icon", Flag = "bomb_icon", Default = true },
+        { Type = "Toggle", Name = "Text", Flag = "bomb_text", Default = true },
+        { Type = "Slider", Name = "Duration", Flag = "bomb_duration", Min = 0, Max = 15, Step = 1, Default = 1, Suffix = "t" },
+        { Type = "Multi", Name = "Flags", Flag = "bomb_flags", Options = { "Icon", "Text", "Progress Bar" }, Default = { "Text" } },
+    } })
+Demo:Dropdown({ Name = "Hitsound", Flag = "hitsound", Items = { "Off", "Bell", "Metallic" }, Default = "Off", Callback = changed("Hitsound"),
+    Settings = {
+        { Type = "Slider", Name = "Volume", Flag = "hitsound_volume", Min = 0, Max = 100, Default = 50, Suffix = "%" },
+        { Type = "Combo", Name = "Mode", Flag = "hitsound_mode", Options = { "Normal", "Spatial" }, Default = "Normal" },
+    } })
+Demo:Colorpicker({ Name = "Tracer Color", Flag = "tracer_color", Default = Color3.fromRGB(79, 125, 255), Alpha = 1, AlphaFlag = "tracer_alpha",
+    Callback = changed("Tracer color"),
+    Settings = {
+        { Type = "Slider", Name = "Thickness", Flag = "tracer_thickness", Min = 1, Max = 10, Default = 2 },
+        { Type = "Toggle", Name = "Fade", Flag = "tracer_fade", Default = false },
+    } })
 
 local Inventory = Window:CreateTab({ Name = "Inventory", Icon = "layers" })
 Inventory:CreateSection({ Name = "Inventory", Side = "Left" }):Label("Your controls go here")

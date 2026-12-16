@@ -1543,7 +1543,9 @@ function Library:CreateWindow(options)
             TextXAlignment = Enum.TextXAlignment.Left }, frame)
         corner(searchBox, 6 * unit); padding(searchBox, 0, 6 * unit, 0, 25 * unit)
         local searchGlyph = icon(searchBox, "search", UDim2.fromOffset(14 * unit, 14 * unit), theme.muted)
-        searchGlyph.Position = UDim2.fromOffset(7 * unit, math.floor((H - 14 * unit) / 2 + 0.5))
+        -- UIPadding insets children by its left pad; cancel it so the icon
+        -- stays at x=7 and never overlaps the placeholder text.
+        searchGlyph.Position = UDim2.fromOffset(7 * unit - 25 * unit, math.floor((H - 14 * unit) / 2 + 0.5))
         separator(searchY + H + 5 * unit)
         local listY = searchY + H + 5 * unit + unit + 6 * unit
         local inner = width - 2 * pad
