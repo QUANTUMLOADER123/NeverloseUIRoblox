@@ -1224,10 +1224,15 @@ function Library:CreateWindow(options)
     end
     -- Popups live above the window and outside scrolling/clipping containers.
     local popupLayer = create("Frame", { Name = "PopupLayer", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, Active = false }, gui)
+    local scale
     local function animatePopup(frame)
         if frame:IsA("CanvasGroup") then
             frame.GroupTransparency = 1
-            TweenService:Create(frame, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { GroupTransparency = 0 }):Play()
+            local target = frame.Position
+            frame.Position = UDim2.new(target.X.Scale, target.X.Offset, target.Y.Scale, target.Y.Offset - 6 * scale.Scale)
+            local info = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+            TweenService:Create(frame, info, { GroupTransparency = 0 }):Play()
+            TweenService:Create(frame, info, { Position = target }):Play()
         end
     end
 
@@ -1237,7 +1242,14 @@ function Library:CreateWindow(options)
         window._popup = nil
         for _, connection in ipairs(popup.connections) do connection:Disconnect() end
         if popup.cleanup then popup.cleanup() end
-        popup.frame:Destroy()
+        local frame = popup.frame
+        if frame:IsA("CanvasGroup") then
+            local fade = TweenService:Create(frame, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { GroupTransparency = 1 })
+            fade.Completed:Connect(function() frame:Destroy() end)
+            fade:Play()
+        else
+            frame:Destroy()
+        end
     end
     window._closePopup = closePopup
     local function updatePopupPosition(popup)
@@ -1262,7 +1274,7 @@ function Library:CreateWindow(options)
         if popup.referenceFit then x, y = math.floor(x), math.floor(y) end
         popup.frame.Position = UDim2.fromOffset(x, y)
     end
-    local scale = create("UIScale", { Scale = 1 }, root)
+    scale = create("UIScale", { Scale = 1 }, root)
     local function updateScale()
         local camera = workspace.CurrentCamera
         if camera then
@@ -1853,13 +1865,22 @@ function Library:CreateWindow(options)
                     table.insert(pills, { pill = pill, option = option })
                     px = px + pw + 7 * unit
                 end
+                local pillsFirst = true
                 local function refreshPills()
                     for _, p in ipairs(pills) do
                         local on = kind == "Multi" and (table.find(value, p.option) ~= nil) or (kind == "Combo" and value == p.option)
-                        p.pill.BackgroundTransparency = on and 0 or 0.35
-                        p.pill.BackgroundColor3 = on and Color3.fromRGB(33, 33, 50) or Color3.fromRGB(26, 26, 36)
-                        p.pill.TextColor3 = on and theme.text or Color3.fromRGB(185, 185, 192)
+                        local props = {
+                            BackgroundTransparency = on and 0 or 0.35,
+                            BackgroundColor3 = on and Color3.fromRGB(33, 33, 50) or Color3.fromRGB(26, 26, 36),
+                            TextColor3 = on and theme.text or Color3.fromRGB(185, 185, 192),
+                        }
+                        if pillsFirst then
+                            for k, v in pairs(props) do p.pill[k] = v end
+                        else
+                            TweenService:Create(p.pill, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
+                        end
                     end
+                    pillsFirst = false
                 end
                 local function publish(silent) publishValue(d.Flag, value, d.Callback, silent) end
                 for _, p in ipairs(pills) do
@@ -1893,7 +1914,7 @@ function Library:CreateWindow(options)
                     table.insert(group, dd); index = index + 1
                 end
                 index = index - 1
-                local rowHs, cardH = {}, 6 * unit
+                local rowHs, cardH = {}, 9 * unit
                 for i, dd in ipairs(group) do
                     rowHs[i] = 32 * unit
                     if i > 1 and (dd.Type or "Toggle") == "Slider" then cardH = cardH + 12 * unit end
@@ -1901,8 +1922,8 @@ function Library:CreateWindow(options)
                 end
                 local card = create("Frame", { Name = "SettingsCard", Position = UDim2.fromOffset(x, y),
                     Size = UDim2.fromOffset(contentW, cardH), BackgroundColor3 = Color3.fromRGB(26, 26, 36), BorderSizePixel = 0 }, frame)
-                corner(card, 8 * unit)
-                local cy = 3 * unit
+                corner(card, 15 * unit)
+                local cy = 6 * unit
                 for i, dd in ipairs(group) do
                     local kind2 = dd.Type or "Toggle"
                     if i > 1 and kind2 == "Slider" then cy = cy + 12 * unit end
@@ -1938,15 +1959,24 @@ function Library:CreateWindow(options)
                             if step > 0 then v = minV + math.floor((v - minV) / step + 0.5) * step end
                             return math.clamp(v, minV, maxV)
                         end
+                        local sliderFirst = true
                         local function renderSlider()
                             local t = maxV > minV and (dd._value - minV) / (maxV - minV) or 0
-                            fill.Size = UDim2.fromScale(t, 1); knob.Position = UDim2.fromScale(t, 0.5)
                             local text = tostring(math.floor(dd._value * 100 + 0.5) / 100) .. (dd.Suffix or "")
                             chip.Text = text
                             local cw = math.max(30, referenceTextWidth(text) + 20) * unit
-                            chip.Size = UDim2.fromOffset(cw, 18 * unit)
                             local knobCenter = contentW - 11 * unit - trackW + t * trackW
-                            chip.Position = UDim2.fromOffset(math.clamp(knobCenter - cw / 2, 0, contentW - cw), -12 * unit)
+                            local chipPos = UDim2.fromOffset(math.clamp(knobCenter - cw / 2, 0, contentW - cw), -12 * unit)
+                            if sliderFirst then
+                                sliderFirst = false
+                                fill.Size = UDim2.fromScale(t, 1); knob.Position = UDim2.fromScale(t, 0.5)
+                                chip.Size = UDim2.fromOffset(cw, 18 * unit); chip.Position = chipPos
+                            else
+                                local info = TweenInfo.new(0.12, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
+                                TweenService:Create(fill, info, { Size = UDim2.fromScale(t, 1) }):Play()
+                                TweenService:Create(knob, info, { Position = UDim2.fromScale(t, 0.5) }):Play()
+                                TweenService:Create(chip, info, { Size = UDim2.fromOffset(cw, 18 * unit), Position = chipPos }):Play()
+                            end
                         end
                         local function setValue(v, silent)
                             dd._value = quantize(tonumber(v) or minV); renderSlider(); publishD(silent)
@@ -1995,9 +2025,18 @@ function Library:CreateWindow(options)
                             Position = UDim2.new(0, 2 * unit, 0.5, 0), Size = UDim2.fromOffset(17 * unit, 17 * unit),
                             BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0 }, hit)
                         corner(knob, 9 * unit)
+                        local toggleFirst = true
                         local function renderToggle()
-                            hit.BackgroundColor3 = dd._value and accent or theme.control
-                            knob.Position = dd._value and UDim2.new(1, -19 * unit, 0.5, 0) or UDim2.new(0, 2 * unit, 0.5, 0)
+                            local trackColor = dd._value and accent or theme.control
+                            local knobPosition = dd._value and UDim2.new(1, -19 * unit, 0.5, 0) or UDim2.new(0, 2 * unit, 0.5, 0)
+                            if toggleFirst then
+                                toggleFirst = false
+                                hit.BackgroundColor3 = trackColor; knob.Position = knobPosition
+                            else
+                                local info = TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
+                                TweenService:Create(hit, info, { BackgroundColor3 = trackColor }):Play()
+                                TweenService:Create(knob, info, { Position = knobPosition }):Play()
+                            end
                         end
                         local function setValue(v, silent)
                             dd._value = not not v; renderToggle(); publishD(silent)
@@ -2023,16 +2062,19 @@ function Library:CreateWindow(options)
         closePopup()
         local unit = scale.Scale
         settings = settings or {}
-        local widthUnits = math.max(260, referenceTextWidth(title or "") + 60)
+        local widthUnits = math.max(250, referenceTextWidth(title or "") + 60)
         for _, d in ipairs(settings) do
             local kind = d.Type or "Toggle"
-            if kind == "Slider" then widthUnits = math.max(widthUnits, referenceTextWidth(d.Name or "") + 170)
+            if kind == "Slider" then
+                widthUnits = math.max(widthUnits, referenceTextWidth(d.Name or "") + 200)
             elseif kind == "Combo" or kind == "Multi" then
-                local pills = 16
-                for _, option in ipairs(d.Options or {}) do pills = pills + (referenceTextWidth(tostring(option)) + 30) end
+                local pills = 24
+                for _, option in ipairs(d.Options or {}) do pills = pills + (referenceTextWidth(tostring(option)) + 29) end
                 widthUnits = math.max(widthUnits, pills)
             else
-                local extra = d.Icon and 172 or 150
+                local extra = 117
+                if d.Icon then extra = extra + 24 end
+                if kind == "Color" or typeof(d.Color) == "Color3" then extra = extra + 26 end
                 widthUnits = math.max(widthUnits, referenceTextWidth(d.Name or "") + extra)
             end
         end
@@ -2040,7 +2082,7 @@ function Library:CreateWindow(options)
         local width, height = math.floor(widthUnits * unit), 60 * unit
         local frame = create("CanvasGroup", { Name = "SettingsPopup", Size = UDim2.fromOffset(width, height),
             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0, BorderSizePixel = 0 }, popupLayer)
-        corner(frame, 8 * unit)
+        corner(frame, 12 * unit)
         local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
         local titleLabel = label(frame, title or "", UDim2.fromOffset(width - 24 * unit, 18 * unit), theme.text)
         titleLabel.Position = UDim2.fromOffset(12 * unit, 12 * unit); titleLabel.TextSize = fontPixels(15) * unit
@@ -3013,7 +3055,7 @@ function Library:CreateWindow(options)
             end
             function section:Popper(opts)
                 opts = opts or {}
-                local container = register(row(nil, 38), opts.Name or "Popper", nil, opts.Description)
+                local container = register(row(), opts.Name or "Popper", nil, opts.Description)
                 local hit = button(container, "", UDim2.fromScale(1, 1), theme.control)
                 hit.Name = "PopperRow"; hit.BackgroundTransparency = 1
                 local nameLabel = label(container, opts.Name or "", UDim2.new(1, -44, 1, 0), theme.text)

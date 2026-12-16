@@ -636,8 +636,11 @@ do
     tweenService.deferred = true; tweenService.pending = {}
     touch.Position = { X = 220, Y = 140 }; sv.InputBegan:Fire(touch)
     local motionOnClose = tweenService.pending[#tweenService.pending]
-    swatch.MouseButton1Click:Fire(); assert(not window._popup and picker._destroyed)
+    swatch.MouseButton1Click:Fire(); assert(not window._popup and not picker._destroyed)
     assert(motionOnClose and motionOnClose.cancelled)
+    local closeFade = tweenService.pending[#tweenService.pending]
+    assert(closeFade and closeFade.object == picker); closeFade:Finish()
+    assert(picker._destroyed)
     tweenService.deferred = false; tweenService.pending = {}
 end
 local eventsAfterClose = colorEvents
