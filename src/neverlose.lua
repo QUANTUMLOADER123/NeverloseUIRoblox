@@ -1800,6 +1800,34 @@ function Library:CreateWindow(options)
             end
             return d.Default
         end
+        local function attachRowColor(rowFrame, dd, posX, posY, silentDefault)
+            dd._value = dd._value or dd.Default or dd.Color or accent
+            dd._alpha = dd._alpha or 1
+            local swatch = button(rowFrame, "", UDim2.fromOffset(16 * unit, 16 * unit), dd._value)
+            swatch.Name = "SettingsColorSwatch"; swatch.Position = UDim2.fromOffset(posX, posY)
+            swatch:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 5 * unit)
+            local item = {}
+            function item:GetColor() return dd._value end
+            function item:SetColor(c, silent)
+                if typeof(c) ~= "Color3" then return end
+                dd._value = c; swatch.BackgroundColor3 = c; publishValue(dd.Flag, dd._value, dd.Callback, silent)
+            end
+            function item:GetAlpha() return dd._alpha end
+            function item:SetAlpha(a) dd._alpha = a end
+            dd._pickerItem = item
+            bind(window, swatch.MouseButton1Click, function()
+                openColorPicker(swatch, function() return item:GetColor() end, function(v) item:SetColor(v) end,
+                    function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end)
+            end)
+            if dd.ColorFlag then
+                registerConfigField(dd.ColorFlag, function() return item:GetColor() end,
+                    function(v, silent) item:SetColor(v, silent) end,
+                    function(v) return typeof(v) == "Color3" end,
+                    function(silent) item:SetColor(dd._value, silent) end)
+            end
+            if silentDefault then item:SetColor(dd._value, true) end
+            return swatch
+        end
         while index <= #settings do
             local d = settings[index]
             local kind = d.Type or "Toggle"
@@ -1814,18 +1842,20 @@ function Library:CreateWindow(options)
                 local pills = {}
                 for _, option in ipairs(d.Options or {}) do
                     local pw = (referenceTextWidth(tostring(option)) + 22) * unit
-                    if px + pw > x + contentW then px = x; py = py + 34 * unit end
-                    local pill = button(frame, tostring(option), UDim2.fromOffset(pw, 26 * unit), theme.control)
+                    if px + pw > x + contentW then px = x; py = py + 32 * unit end
+                    local pill = button(frame, tostring(option), UDim2.fromOffset(pw, 26 * unit), Color3.fromRGB(26, 26, 36))
                     pill.Name = "SettingsPill"; pill.Position = UDim2.fromOffset(px, py)
-                    pill.TextSize = fontPixels(12) * unit; pill.BackgroundTransparency = 0.5
-                    local pillStroke = stroke(pill, Color3.fromRGB(60, 60, 60)); pillStroke.Transparency = 0.765
+                    pill.TextSize = fontPixels(13) * unit; pill.BackgroundTransparency = 0.35
+                    pill:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 6 * unit)
+                    local pillStroke = stroke(pill, Color3.fromRGB(43, 42, 56)); pillStroke.Transparency = 0.4
                     table.insert(pills, { pill = pill, option = option })
-                    px = px + pw + 8 * unit
+                    px = px + pw + 7 * unit
                 end
                 local function refreshPills()
                     for _, p in ipairs(pills) do
                         local on = kind == "Multi" and (table.find(value, p.option) ~= nil) or (kind == "Combo" and value == p.option)
-                        p.pill.BackgroundTransparency = on and 0 or 0.5
+                        p.pill.BackgroundTransparency = on and 0 or 0.35
+                        p.pill.BackgroundColor3 = on and Color3.fromRGB(33, 33, 50) or Color3.fromRGB(26, 26, 36)
                         p.pill.TextColor3 = on and theme.text or theme.muted
                     end
                 end
@@ -1861,38 +1891,41 @@ function Library:CreateWindow(options)
                     table.insert(group, dd); index = index + 1
                 end
                 index = index - 1
-                local rowHs, cardH = {}, 16 * unit
+                local rowHs, cardH = {}, 6 * unit
                 for i, dd in ipairs(group) do
-                    rowHs[i] = (dd.Type == "Slider") and 36 * unit or 26 * unit
-                    cardH = cardH + rowHs[i] + 1 * unit
+                    rowHs[i] = 32 * unit
+                    cardH = cardH + rowHs[i]
                 end
                 local card = create("Frame", { Name = "SettingsCard", Position = UDim2.fromOffset(x, y),
                     Size = UDim2.fromOffset(contentW, cardH), BackgroundColor3 = Color3.fromRGB(26, 26, 36), BorderSizePixel = 0 }, frame)
                 corner(card, 8 * unit)
-                local cy = 8 * unit
+                local cy = 3 * unit
                 for i, dd in ipairs(group) do
-                    if i > 1 then
-                        create("Frame", { Position = UDim2.fromOffset(8 * unit, cy), Size = UDim2.fromOffset(contentW - 16 * unit, 1),
-                            BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, card)
-                        cy = cy + 1 * unit
-                    end
                     local kind2 = dd.Type or "Toggle"
                     local rowFrame = create("Frame", { Name = "SettingsRow", Position = UDim2.fromOffset(0, cy),
                         Size = UDim2.fromOffset(contentW, rowHs[i]), BackgroundTransparency = 1, BorderSizePixel = 0 }, card)
+                    local labelX = 12 * unit
+                    if dd.Icon then
+                        local rowIcon = icon(rowFrame, dd.Icon, UDim2.fromOffset(14 * unit, 14 * unit), theme.muted)
+                        rowIcon.Name = "SettingsRowIcon"; rowIcon.Position = UDim2.fromOffset(12 * unit, (rowHs[i] - 14 * unit) / 2)
+                        labelX = 34 * unit
+                    end
                     local function publishD(silent) publishValue(dd.Flag, dd._value, dd.Callback, silent) end
                     if kind2 == "Slider" then
-                        local nameLabel = label(rowFrame, dd.Name or "", UDim2.fromOffset(contentW - 80 * unit, 14 * unit), theme.text)
-                        nameLabel.Position = UDim2.fromOffset(10 * unit, 5 * unit); nameLabel.TextSize = fontPixels(12) * unit
+                        local nameLabel = label(rowFrame, dd.Name or "", UDim2.fromOffset(contentW - labelX - 120 * unit, rowHs[i]), theme.text)
+                        nameLabel.Position = UDim2.fromOffset(labelX, 0); nameLabel.TextSize = fontPixels(13) * unit
                         nameLabel.TextXAlignment = Enum.TextXAlignment.Left
-                        local chip = button(rowFrame, "", UDim2.fromOffset(52 * unit, 15 * unit), theme.control)
-                        chip.Name = "SettingsSliderChip"; chip.Position = UDim2.fromOffset(contentW - 62 * unit, 3 * unit)
-                        chip.TextSize = fontPixels(11) * unit; corner(chip, 4 * unit)
-                        local trackBar = create("Frame", { Name = "SettingsSliderTrack", Position = UDim2.fromOffset(10 * unit, 24 * unit),
-                            Size = UDim2.fromOffset(contentW - 20 * unit, 4 * unit), BackgroundColor3 = Color3.fromRGB(28, 33, 44), BorderSizePixel = 0 }, rowFrame)
-                        corner(trackBar, 2)
-                        local fill = create("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = accent, BorderSizePixel = 0 }, trackBar); corner(fill, 2)
+                        local trackW = 100 * unit
+                        local trackBar = create("Frame", { Name = "SettingsSliderTrack",
+                            Position = UDim2.fromOffset(contentW - 11 * unit - trackW, rowHs[i] / 2 - 2 * unit),
+                            Size = UDim2.fromOffset(trackW, 5 * unit), BackgroundColor3 = Color3.fromRGB(38, 36, 47), BorderSizePixel = 0 }, rowFrame)
+                        corner(trackBar, 3)
+                        local fill = create("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = accent, BorderSizePixel = 0 }, trackBar); corner(fill, 3)
                         local knob = create("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5),
-                            Size = UDim2.fromOffset(12, 12), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0 }, trackBar); corner(knob, 6)
+                            Size = UDim2.fromOffset(12 * unit, 12 * unit), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0 }, trackBar); corner(knob, 6 * unit)
+                        local chip = button(rowFrame, "", UDim2.fromOffset(32 * unit, 16 * unit), Color3.fromRGB(22, 22, 30))
+                        chip.Name = "SettingsSliderChip"; chip.TextSize = fontPixels(11) * unit
+                        chip:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 6 * unit)
                         local minV, maxV = dd.Min or 0, dd.Max or 100
                         local step = dd.Step or 0
                         if step <= 0 and minV % 1 == 0 and maxV % 1 == 0 then step = 1 end
@@ -1904,7 +1937,12 @@ function Library:CreateWindow(options)
                         local function renderSlider()
                             local t = maxV > minV and (dd._value - minV) / (maxV - minV) or 0
                             fill.Size = UDim2.fromScale(t, 1); knob.Position = UDim2.fromScale(t, 0.5)
-                            chip.Text = tostring(math.floor(dd._value * 100 + 0.5) / 100) .. (dd.Suffix or "")
+                            local text = tostring(math.floor(dd._value * 100 + 0.5) / 100) .. (dd.Suffix or "")
+                            chip.Text = text
+                            local cw = math.max(28, referenceTextWidth(text) + 18) * unit
+                            chip.Size = UDim2.fromOffset(cw, 16 * unit)
+                            local knobCenter = contentW - 11 * unit - trackW + t * trackW
+                            chip.Position = UDim2.fromOffset(math.clamp(knobCenter - cw / 2, 0, contentW - cw), -10 * unit)
                         end
                         local function setValue(v, silent)
                             dd._value = quantize(tonumber(v) or minV); renderSlider(); publishD(silent)
@@ -1934,52 +1972,33 @@ function Library:CreateWindow(options)
                             function(silent) publishD(silent) end)
                         setValue(dd._value, true)
                     elseif kind2 == "Color" then
-                        dd._value = dd.Default or accent
-                        local nameLabel = label(rowFrame, dd.Name or "", UDim2.fromOffset(contentW - 40 * unit, rowHs[i]), theme.text)
-                        nameLabel.Position = UDim2.fromOffset(10 * unit, 0); nameLabel.TextSize = fontPixels(13) * unit
+                        local nameLabel = label(rowFrame, dd.Name or "", UDim2.fromOffset(contentW - labelX - 40 * unit, rowHs[i]), theme.text)
+                        nameLabel.Position = UDim2.fromOffset(labelX, 0); nameLabel.TextSize = fontPixels(13) * unit
                         nameLabel.TextXAlignment = Enum.TextXAlignment.Left
-                        local swatch = button(rowFrame, "", UDim2.fromOffset(16, 16), dd._value)
-                        swatch.Name = "SettingsColorSwatch"; swatch.Position = UDim2.fromOffset(contentW - 26 * unit, (rowHs[i] - 16 * unit) / 2)
-                        swatch:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 5)
-                        local item = {}
-                        function item:GetColor() return dd._value end
-                        function item:SetColor(c, silent)
-                            if typeof(c) ~= "Color3" then return end
-                            dd._value = c; swatch.BackgroundColor3 = c; publishD(silent)
-                        end
-                        function item:GetAlpha() return dd._alpha or 1 end
-                        function item:SetAlpha(a) dd._alpha = a end
-                        dd._pickerItem = item
-                        bind(window, swatch.MouseButton1Click, function()
-                            openColorPicker(swatch, function() return item:GetColor() end, function(v) item:SetColor(v) end,
-                                function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end)
-                        end)
-                        registerConfigField(dd.Flag, function() return item:GetColor() end,
-                            function(v, silent) item:SetColor(v, silent) end,
+                        attachRowColor(rowFrame, dd, contentW - 32 * unit, (rowHs[i] - 16 * unit) / 2, true)
+                        registerConfigField(dd.Flag, function() return dd._value end,
+                            function(v, silent) dd._pickerItem:SetColor(v, silent) end,
                             function(v) return typeof(v) == "Color3" end,
                             function(silent) publishD(silent) end)
-                        item:SetColor(dd._value, true)
+                        publishD(true)
                     else
                         dd._value = dd.Default and true or false
-                        local nameLabel = label(rowFrame, dd.Name or "", UDim2.fromOffset(contentW - 84 * unit, rowHs[i]), theme.text)
-                        nameLabel.Position = UDim2.fromOffset(10 * unit, 0); nameLabel.TextSize = fontPixels(13) * unit
+                        local nameLabel = label(rowFrame, dd.Name or "", UDim2.fromOffset(contentW - labelX - 86 * unit, rowHs[i]), theme.text)
+                        nameLabel.Position = UDim2.fromOffset(labelX, 0); nameLabel.TextSize = fontPixels(13) * unit
                         nameLabel.TextXAlignment = Enum.TextXAlignment.Left
-                        local swatch = nil
                         if typeof(dd.Color) == "Color3" then
-                            swatch = button(rowFrame, "", UDim2.fromOffset(16, 16), dd.Color)
-                            swatch.Name = "SettingsColorSwatch"; swatch.Position = UDim2.fromOffset(contentW - 58 * unit, (rowHs[i] - 16 * unit) / 2)
-                            swatch:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 5)
+                            attachRowColor(rowFrame, dd, contentW - 74 * unit, (rowHs[i] - 16 * unit) / 2, true)
                         end
-                        local hit = button(rowFrame, "", UDim2.fromOffset(32, 20), theme.control)
-                        hit.Name = "SettingsToggleHit"; hit.Position = UDim2.fromOffset(contentW - 42 * unit, (rowHs[i] - 20 * unit) / 2)
-                        corner(hit, 10)
+                        local hit = button(rowFrame, "", UDim2.fromOffset(32 * unit, 20 * unit), theme.control)
+                        hit.Name = "SettingsToggleHit"; hit.Position = UDim2.fromOffset(contentW - 48 * unit, (rowHs[i] - 20 * unit) / 2)
+                        corner(hit, 10 * unit)
                         local knob = create("Frame", { Name = "SettingsToggleKnob", AnchorPoint = Vector2.new(0, 0.5),
-                            Position = UDim2.new(0, 2, 0.5, 0), Size = UDim2.fromOffset(16, 16),
+                            Position = UDim2.new(0, 2 * unit, 0.5, 0), Size = UDim2.fromOffset(17 * unit, 17 * unit),
                             BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0 }, hit)
-                        corner(knob, 8)
+                        corner(knob, 9 * unit)
                         local function renderToggle()
                             hit.BackgroundColor3 = dd._value and accent or theme.control
-                            knob.Position = dd._value and UDim2.new(1, -18, 0.5, 0) or UDim2.new(0, 2, 0.5, 0)
+                            knob.Position = dd._value and UDim2.new(1, -19 * unit, 0.5, 0) or UDim2.new(0, 2 * unit, 0.5, 0)
                         end
                         local function setValue(v, silent)
                             dd._value = not not v; renderToggle(); publishD(silent)
@@ -1992,7 +2011,7 @@ function Library:CreateWindow(options)
                             function(silent) publishD(silent) end)
                         setValue(dd._value, true)
                     end
-                    cy = cy + rowHs[i] + 1 * unit
+                    cy = cy + rowHs[i]
                 end
                 y = y + cardH + 10 * unit
             end
@@ -2005,17 +2024,20 @@ function Library:CreateWindow(options)
         closePopup()
         local unit = scale.Scale
         settings = settings or {}
-        local widthUnits = math.max(240, math.min(285, referenceTextWidth(title or "") + 60))
+        local widthUnits = math.max(260, referenceTextWidth(title or "") + 60)
         for _, d in ipairs(settings) do
             local kind = d.Type or "Toggle"
-            if kind == "Slider" then widthUnits = math.max(widthUnits, referenceTextWidth(d.Name or "") + 130)
-            elseif kind == "Toggle" then widthUnits = math.max(widthUnits, referenceTextWidth(d.Name or "") + 110)
-            else
+            if kind == "Slider" then widthUnits = math.max(widthUnits, referenceTextWidth(d.Name or "") + 170)
+            elseif kind == "Combo" or kind == "Multi" then
                 local pills = 16
                 for _, option in ipairs(d.Options or {}) do pills = pills + (referenceTextWidth(tostring(option)) + 30) end
-                widthUnits = math.max(widthUnits, math.min(285, pills))
+                widthUnits = math.max(widthUnits, pills)
+            else
+                local extra = d.Icon and 172 or 150
+                widthUnits = math.max(widthUnits, referenceTextWidth(d.Name or "") + extra)
             end
         end
+        widthUnits = math.min(310, widthUnits)
         local width, height = math.floor(widthUnits * unit), 60 * unit
         local frame = create("CanvasGroup", { Name = "SettingsPopup", Size = UDim2.fromOffset(width, height),
             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0, BorderSizePixel = 0 }, popupLayer)
@@ -2911,7 +2933,7 @@ function Library:CreateWindow(options)
             end
             local function attachSettings(container, opts, rightOffset, item)
                 if type(opts.Settings) ~= "table" or #opts.Settings == 0 then return end
-                if typeof(opts.Color) == "Color3" then return end
+                if typeof(opts.Color) == "Color3" or typeof(opts.Default) == "Color3" then return end
                 local moreButton = button(container, "", UDim2.fromOffset(22, 22), theme.control)
                 moreButton.Name = "SettingsButton"; moreButton.BackgroundTransparency = 1
                 moreButton.Position = UDim2.new(1, -rightOffset, 0.5, -11)
@@ -2966,7 +2988,7 @@ function Library:CreateWindow(options)
                     applySearch()
                 end
                 function item:IsVisible() return entry.userVisible end
-                if type(opts.Settings) == "table" and #opts.Settings > 0 and typeof(opts.Color) ~= "Color3" then
+                if type(opts.Settings) == "table" and #opts.Settings > 0 and typeof(opts.Color) ~= "Color3" and typeof(opts.Default) ~= "Color3" then
                     local right = 58
                     if container:FindFirstChild("DropdownButton") then right = reference.selectWidth + 26
                     elseif container:FindFirstChild("SliderValue") then right = 50
