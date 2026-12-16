@@ -104,3 +104,11 @@ if not ok then warn(err) end
 Резервные иконки: спрайты [lucide-roblox](https://github.com/latte-soft/lucide-roblox) / Lucide; условия лицензий находятся в [`licenses/lucide-roblox.md`](licenses/lucide-roblox.md). Загрузка резервных изображений зависит от доступности соответствующих Roblox asset ID. Для воспроизведения встроенных растров из предоставленного ZIP нужен `freetype-py`: `python tools/extract_reference_assets.py path/to/nl.zip.txt`.
 
 Размытие адаптировано из [Fluent](https://github.com/dawid-scripts/Fluent) (MIT); полный текст лицензии: [`licenses/fluent-mit.txt`](licenses/fluent-mit.txt).
+
+## Что нового в 4.2.0
+
+- Иконки целочисленные (пиксель-фреймы без размытия), поиск не перекрывает текст, стек пресет-попапа 1:1 по референсу (строки 37px, кнопки 38×28, лупа в поле поиска).
+- Анимации появления попапов — плавный fade 0.15s (CanvasGroup) вместо твинов масштаба.
+- Настройки элементов: «...» слева от контрола → попап настроек (Toggle/Slider/Multi/Combo, пилюли, карточки). У элемента с колорпикером настройки — внутри попапа колорпикера под разделительной линией.
+- Новый элемент `section:Popper({ Name, Settings })` — строка со стрелкой `>` открывает попап настроек.
+- Колорпикер: убран нижний ряд кода цвета/сохранённых; ПКМ по свотчу → попап Copy/Paste (hex + альфа), работают setclipboard/getclipboard.

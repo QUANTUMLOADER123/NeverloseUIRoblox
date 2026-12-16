@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
-local Library = { Version = "4.1.9", Flags = {} }
+local Library = { Version = "4.2.0", Flags = {} }
 -- Port of the unit-scale geometry in menu_core.h and players_ui.h. Roblox
 -- UIScale scales this coordinate system as a whole. Font metrics are from
 -- the supplied NotoSans-Regular.ttf at 13px/10px (FreeType: 18px/14px).
@@ -1224,6 +1224,13 @@ function Library:CreateWindow(options)
     end
     -- Popups live above the window and outside scrolling/clipping containers.
     local popupLayer = create("Frame", { Name = "PopupLayer", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, Active = false }, gui)
+    local function animatePopup(frame)
+        if frame:IsA("CanvasGroup") then
+            frame.GroupTransparency = 1
+            TweenService:Create(frame, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { GroupTransparency = 0 }):Play()
+        end
+    end
+
     local function closePopup()
         local popup = window._popup
         if not popup then return end
@@ -1329,11 +1336,11 @@ function Library:CreateWindow(options)
     local profile = create("Frame", { Name = "ProfileControl", Position = UDim2.fromOffset(11, 13), Size = UDim2.fromOffset(142, 30), BackgroundTransparency = 1, BorderSizePixel = 0 }, header)
     corner(profile, 6)
     local profileStroke = stroke(profile, Color3.fromRGB(60, 60, 60)); profileStroke.Transparency = 0.765
-    local saveIcon = icon(profile, "save", UDim2.fromOffset(14, 14), theme.text); saveIcon.Name = "ProfileSaveIcon"; saveIcon.Position = UDim2.new(0, 10.5, 0.5, -7)
+    local saveIcon = icon(profile, "save", UDim2.fromOffset(14, 14), theme.text); saveIcon.Name = "ProfileSaveIcon"; saveIcon.Position = UDim2.new(0, 10, 0.5, -7)
     create("Frame", { Name = "ProfileDivider", Position = UDim2.fromOffset(35, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = Color3.fromRGB(60, 60, 60), BackgroundTransparency = 0.765, BorderSizePixel = 0 }, profile)
     local profileText = label(profile, options.Profile or "Default", UDim2.new(1, -79, 1, 0), theme.text)
     profileText.Name = "ProfileName"; profileText.Position = UDim2.fromOffset(47, 0); profileText.TextSize = fontPixels(13); profileText.FontFace = mediumFont
-    local profileArrow = icon(profile, "chevron-down", UDim2.fromOffset(13, 13), theme.text); profileArrow.Name = "ProfileArrow"; profileArrow.Position = UDim2.new(1, -24.5, 0.5, -6.5)
+    local profileArrow = icon(profile, "chevron-down", UDim2.fromOffset(13, 13), theme.text); profileArrow.Name = "ProfileArrow"; profileArrow.Position = UDim2.new(1, -25, 0.5, -6)
     local scope
     local function updateProfileWidth()
         local selectorWidth = math.min(230, referenceTextWidth(profileText.Text, mediumAdvances13) + 11 + 36)
@@ -1357,7 +1364,7 @@ function Library:CreateWindow(options)
     local searchButton = button(header, "", UDim2.fromOffset(24, 26), theme.background)
     searchButton.Name = "SearchButton"; searchButton.BackgroundTransparency = 1
     local searchIcon = icon(searchButton, "search", UDim2.fromOffset(15, 15), theme.muted)
-    searchIcon.Position = UDim2.new(0, 4, 0.5, -7.5)
+    searchIcon.Position = UDim2.new(0, 4, 0.5, -7)
     local searchOpen = options.SearchCollapsed ~= true
     local function setSearchOpen(open)
         searchOpen = open; search.Visible = open
@@ -1412,7 +1419,7 @@ function Library:CreateWindow(options)
     local saveProfile = button(profile, "", UDim2.fromOffset(35, 30), Color3.fromRGB(77, 77, 87))
     saveProfile.Name = "QuickSavePreset"; saveProfile.BackgroundTransparency = 1
     local cassetteIcon = icon(saveProfile, "load", UDim2.fromOffset(17, 17), theme.text)
-    cassetteIcon.Name = "QuickSaveIcon"; cassetteIcon.Position = UDim2.fromOffset(9, 6.5)
+    cassetteIcon.Name = "QuickSaveIcon"; cassetteIcon.Position = UDim2.fromOffset(9, 6)
     local profileButton = button(profile, "", UDim2.new(1, -35, 1, 0), Color3.fromRGB(77, 77, 87))
     profileButton.Name = "ProfileButton"; profileButton.Position = UDim2.fromOffset(35, 0); profileButton.BackgroundTransparency = 1
     for _, segment in ipairs({ saveProfile, profileButton }) do
@@ -1433,16 +1440,16 @@ function Library:CreateWindow(options)
         local F = reference.fontHeight
         local frameX, frameY = 6 * unit, 3 * unit
         local H = F + 2 * frameY
-        local rowY = 9.8 * unit
-        local rowH = F + 2 * rowY
-        local bw, bh = F + 2 * rowY, F + rowY
+        local rowY = 9 * unit
+        local rowH = 37 * unit
+        local bw, bh = 38 * unit, 28 * unit
         local rowGap, rowX = 5 * unit, 12 * unit
         local pad = 7 * unit
         local query = window._presetSearchText or ""
         local popup = { anchor = profileButton, placement = "below", gap = 5 * unit,
             referenceFit = true, kind = "Presets", connections = {} }
         local width = math.min(310 * unit, math.max(220 * unit, popupLayer.AbsoluteSize.X - 12 * unit))
-        local frame = create("Frame", { Name = "ProfilePopup", Size = UDim2.fromOffset(width, 100 * unit),
+        local frame = create("CanvasGroup", { Name = "ProfilePopup", Size = UDim2.fromOffset(width, 100 * unit),
             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0, BorderSizePixel = 0 }, popupLayer)
         corner(frame, 6 * unit)
         local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
@@ -1505,7 +1512,7 @@ function Library:CreateWindow(options)
         -- Header: presets tab plus share, delete and create buttons.
         local tabIcon = icon(frame, "presets", UDim2.fromOffset(17 * unit, 17 * unit), accent)
         tabIcon.Name = "PresetsIcon"
-        tabIcon.Position = UDim2.fromOffset(pad + frameX, pad + (H - 17 * unit) / 2)
+        tabIcon.Position = UDim2.fromOffset(pad + frameX, pad + math.floor((H - 17 * unit) / 2 + 0.5))
         local tabLabel = label(frame, "Presets", UDim2.fromOffset(150 * unit, H), theme.text)
         tabLabel.Name = "PresetsTitle"; tabLabel.Position = UDim2.fromOffset(pad + frameX + 23 * unit, pad)
         tabLabel.TextSize = fontPixels(13) * unit
@@ -1513,7 +1520,7 @@ function Library:CreateWindow(options)
             local headerAction = button(frame, "", UDim2.fromOffset(H, H), theme.control)
             headerAction.Name = name; headerAction.BackgroundTransparency = 1
             local glyphImage = icon(headerAction, glyph, UDim2.fromOffset(13 * unit, 13 * unit), theme.text)
-            glyphImage.Position = UDim2.fromOffset((H - 13 * unit) / 2, (H - 13 * unit) / 2)
+            glyphImage.Position = UDim2.fromOffset(math.floor((H - 13 * unit) / 2 + 0.5), math.floor((H - 13 * unit) / 2 + 0.5))
             return headerAction
         end
         local shareButton = headerButton("SharePresetButton", "automatic")
@@ -1522,21 +1529,21 @@ function Library:CreateWindow(options)
         shareButton.Position = UDim2.fromOffset(width - pad - 3 * H, pad)
         trashButton.Position = UDim2.fromOffset(width - pad - 2 * H, pad)
         createButton.Position = UDim2.fromOffset(width - pad - H, pad)
-        separator(pad + H + 5 * unit)
-        local searchY = pad + H + 5 * unit + unit + 6 * unit
+        separator(pad + H + 6 * unit)
+        local searchY = pad + H + 6 * unit + unit + 6 * unit
         local sortButton = button(frame, "", UDim2.fromOffset(H, H), theme.control)
         sortButton.Name = "SortPresetButton"; sortButton.BackgroundTransparency = 1
         sortButton.Position = UDim2.fromOffset(width - pad - H, searchY)
         local sortGlyph = icon(sortButton, "sort", UDim2.fromOffset(15 * unit, 15 * unit), theme.muted)
-        sortGlyph.Position = UDim2.fromOffset((H - 15 * unit) / 2, (H - 15 * unit) / 2)
+        sortGlyph.Position = UDim2.fromOffset(math.floor((H - 15 * unit) / 2 + 0.5), math.floor((H - 15 * unit) / 2 + 0.5))
         local searchBox = create("TextBox", { Name = "PresetSearchInput", Position = UDim2.fromOffset(pad, searchY),
             Size = UDim2.new(1, -2 * pad - H - 5 * unit, 0, H), BackgroundColor3 = Color3.fromRGB(26, 26, 36),
             BorderSizePixel = 0, TextColor3 = theme.text, PlaceholderColor3 = theme.muted, PlaceholderText = "Search",
             Text = query, TextSize = fontPixels(13) * unit, ClearTextOnFocus = false,
             TextXAlignment = Enum.TextXAlignment.Left }, frame)
         corner(searchBox, 6 * unit); padding(searchBox, 0, 6 * unit, 0, 25 * unit)
-        local searchGlyph = icon(searchBox, "search", UDim2.fromOffset(13 * unit, 13 * unit), theme.muted)
-        searchGlyph.Position = UDim2.fromOffset(7 * unit, (H - 13 * unit) / 2)
+        local searchGlyph = icon(searchBox, "search", UDim2.fromOffset(14 * unit, 14 * unit), theme.muted)
+        searchGlyph.Position = UDim2.fromOffset(7 * unit, math.floor((H - 14 * unit) / 2 + 0.5))
         separator(searchY + H + 5 * unit)
         local listY = searchY + H + 5 * unit + unit + 6 * unit
         local inner = width - 2 * pad
@@ -1591,17 +1598,17 @@ function Library:CreateWindow(options)
                 nameButton.ZIndex = 2
                 local moreButton = button(row, "", UDim2.fromOffset(bw, bh), theme.control)
                 moreButton.Name = "PresetMoreButton"; moreButton.BackgroundTransparency = 1
-                moreButton.Position = UDim2.fromOffset(inner - rowX - 2 * bw, (rowH - bh) / 2)
+                moreButton.Position = UDim2.fromOffset(inner - rowX - 2 * bw, math.floor((rowH - bh) / 2 + 0.5))
                 corner(moreButton, 7 * unit); moreButton.ZIndex = 2
                 local moreGlyph = icon(moreButton, "more", UDim2.fromOffset(13 * unit, 13 * unit), theme.text)
-                moreGlyph.Position = UDim2.fromOffset((bw - 13 * unit) / 2, (bh - 13 * unit) / 2)
+                moreGlyph.Position = UDim2.fromOffset(math.floor((bw - 13 * unit) / 2 + 0.5), math.floor((bh - 13 * unit) / 2 + 0.5))
                 local actionButton = button(row, "", UDim2.fromOffset(bw, bh), theme.control)
                 actionButton.Name = "PresetActionButton"; actionButton.BackgroundTransparency = 1
-                actionButton.Position = UDim2.fromOffset(inner - rowX - bw, (rowH - bh) / 2)
+                actionButton.Position = UDim2.fromOffset(inner - rowX - bw, math.floor((rowH - bh) / 2 + 0.5))
                 corner(actionButton, 7 * unit); actionButton.ZIndex = 2
                 local actionGlyph = icon(actionButton, selected and "save" or "load",
                     UDim2.fromOffset(13 * unit, 13 * unit), selected and theme.text or theme.muted)
-                actionGlyph.Position = UDim2.fromOffset((bw - 13 * unit) / 2, (bh - 13 * unit) / 2)
+                actionGlyph.Position = UDim2.fromOffset(math.floor((bw - 13 * unit) / 2 + 0.5), math.floor((bh - 13 * unit) / 2 + 0.5))
                 local renameInput = create("TextBox", { Name = "PresetRenameInput", Size = UDim2.fromOffset(nameW, F),
                     BackgroundColor3 = Color3.fromRGB(33, 33, 50), BorderSizePixel = 0, TextColor3 = theme.text,
                     Text = name, TextSize = fontPixels(13) * unit, ClearTextOnFocus = false,
@@ -1681,8 +1688,7 @@ function Library:CreateWindow(options)
         end)
         rebuild()
         updatePopupPosition(popup)
-        local appear = create("UIScale", { Scale = 0.96 }, frame)
-        TweenService:Create(appear, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+        animatePopup(frame)
     end
     bind(window, profileButton.MouseButton1Click, openProfilePopup)
     bind(window, saveProfile.MouseButton1Click, function()
@@ -1780,12 +1786,311 @@ function Library:CreateWindow(options)
     -- 245px SV square with hue on the right, opacity below and editable footer.
     -- Components live in the unscaled popup layer, so all offsets use unit.
     window._savedColors = {}
-    local function openColorPicker(anchor, getColor, setColor, getAlpha, setAlpha, presetColors)
+    local openColorPicker
+    local function renderSettingsBody(frame, settings, unit, contentW, y)
+        local x = 10 * unit
+        local index = 1
+        local function makeValue(d)
+            if (d.Type or "Toggle") == "Multi" then
+                local copy = {}
+                if type(d.Default) == "table" then for _, v in ipairs(d.Default) do table.insert(copy, v) end end
+                return copy
+            end
+            return d.Default
+        end
+        while index <= #settings do
+            local d = settings[index]
+            local kind = d.Type or "Toggle"
+            if kind == "Combo" or kind == "Multi" then
+                local titleLabel = label(frame, d.Name or "", UDim2.fromOffset(contentW, 16 * unit), theme.dim)
+                titleLabel.Position = UDim2.fromOffset(x, y); titleLabel.TextSize = fontPixels(12) * unit
+                titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+                y = y + 18 * unit
+                local px, py = x, y
+                local value = makeValue(d)
+                if kind == "Combo" and value == nil then value = d.Options and d.Options[1] end
+                local pills = {}
+                for _, option in ipairs(d.Options or {}) do
+                    local pw = (referenceTextWidth(tostring(option)) + 22) * unit
+                    if px + pw > x + contentW then px = x; py = py + 34 * unit end
+                    local pill = button(frame, tostring(option), UDim2.fromOffset(pw, 26 * unit), theme.control)
+                    pill.Name = "SettingsPill"; pill.Position = UDim2.fromOffset(px, py)
+                    pill.TextSize = fontPixels(12) * unit; pill.BackgroundTransparency = 0.5
+                    local pillStroke = stroke(pill, Color3.fromRGB(60, 60, 60)); pillStroke.Transparency = 0.765
+                    table.insert(pills, { pill = pill, option = option })
+                    px = px + pw + 8 * unit
+                end
+                local function refreshPills()
+                    for _, p in ipairs(pills) do
+                        local on = kind == "Multi" and (table.find(value, p.option) ~= nil) or (kind == "Combo" and value == p.option)
+                        p.pill.BackgroundTransparency = on and 0 or 0.5
+                        p.pill.TextColor3 = on and theme.text or theme.muted
+                    end
+                end
+                local function publish(silent) publishValue(d.Flag, value, d.Callback, silent) end
+                for _, p in ipairs(pills) do
+                    bind(window, p.pill.MouseButton1Click, function()
+                        if kind == "Multi" then
+                            local at = table.find(value, p.option)
+                            if at then table.remove(value, at) else table.insert(value, p.option) end
+                        else value = p.option end
+                        publish(); refreshPills()
+                    end)
+                end
+                refreshPills()
+                registerConfigField(d.Flag, function()
+                    if kind == "Multi" then local copy = {}; for _, v in ipairs(value) do table.insert(copy, v) end; return copy end
+                    return value
+                end, function(v, silent)
+                    if kind == "Multi" then value = makeValue({ Type = "Multi", Default = v })
+                    else value = v end
+                    refreshPills(); publish(silent)
+                end, function(v)
+                    return kind == "Multi" and type(v) == "table" or type(v) == "string"
+                end, function(silent) publish(silent) end)
+                publish(true)
+                y = py + 26 * unit + 10 * unit
+            else
+                local group = {}
+                while index <= #settings do
+                    local dd = settings[index]
+                    local kk = dd.Type or "Toggle"
+                    if kk == "Combo" or kk == "Multi" then break end
+                    table.insert(group, dd); index = index + 1
+                end
+                index = index - 1
+                local rowHs, cardH = {}, 16 * unit
+                for i, dd in ipairs(group) do
+                    rowHs[i] = (dd.Type == "Slider") and 36 * unit or 26 * unit
+                    cardH = cardH + rowHs[i] + 1 * unit
+                end
+                local card = create("Frame", { Name = "SettingsCard", Position = UDim2.fromOffset(x, y),
+                    Size = UDim2.fromOffset(contentW, cardH), BackgroundColor3 = Color3.fromRGB(26, 26, 36), BorderSizePixel = 0 }, frame)
+                corner(card, 8 * unit)
+                local cy = 8 * unit
+                for i, dd in ipairs(group) do
+                    if i > 1 then
+                        create("Frame", { Position = UDim2.fromOffset(8 * unit, cy), Size = UDim2.fromOffset(contentW - 16 * unit, 1),
+                            BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, card)
+                        cy = cy + 1 * unit
+                    end
+                    local kind2 = dd.Type or "Toggle"
+                    local rowFrame = create("Frame", { Name = "SettingsRow", Position = UDim2.fromOffset(0, cy),
+                        Size = UDim2.fromOffset(contentW, rowHs[i]), BackgroundTransparency = 1, BorderSizePixel = 0 }, card)
+                    local function publishD(silent) publishValue(dd.Flag, dd._value, dd.Callback, silent) end
+                    if kind2 == "Slider" then
+                        local nameLabel = label(rowFrame, dd.Name or "", UDim2.fromOffset(contentW - 80 * unit, 14 * unit), theme.text)
+                        nameLabel.Position = UDim2.fromOffset(10 * unit, 5 * unit); nameLabel.TextSize = fontPixels(12) * unit
+                        nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+                        local chip = button(rowFrame, "", UDim2.fromOffset(52 * unit, 15 * unit), theme.control)
+                        chip.Name = "SettingsSliderChip"; chip.Position = UDim2.fromOffset(contentW - 62 * unit, 3 * unit)
+                        chip.TextSize = fontPixels(11) * unit; corner(chip, 4 * unit)
+                        local trackBar = create("Frame", { Name = "SettingsSliderTrack", Position = UDim2.fromOffset(10 * unit, 24 * unit),
+                            Size = UDim2.fromOffset(contentW - 20 * unit, 4 * unit), BackgroundColor3 = Color3.fromRGB(28, 33, 44), BorderSizePixel = 0 }, rowFrame)
+                        corner(trackBar, 2)
+                        local fill = create("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = accent, BorderSizePixel = 0 }, trackBar); corner(fill, 2)
+                        local knob = create("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5),
+                            Size = UDim2.fromOffset(12, 12), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0 }, trackBar); corner(knob, 6)
+                        local minV, maxV = dd.Min or 0, dd.Max or 100
+                        local step = dd.Step or 0
+                        if step <= 0 and minV % 1 == 0 and maxV % 1 == 0 then step = 1 end
+                        dd._value = dd.Default or minV
+                        local function quantize(v)
+                            if step > 0 then v = minV + math.floor((v - minV) / step + 0.5) * step end
+                            return math.clamp(v, minV, maxV)
+                        end
+                        local function renderSlider()
+                            local t = maxV > minV and (dd._value - minV) / (maxV - minV) or 0
+                            fill.Size = UDim2.fromScale(t, 1); knob.Position = UDim2.fromScale(t, 0.5)
+                            chip.Text = tostring(math.floor(dd._value * 100 + 0.5) / 100) .. (dd.Suffix or "")
+                        end
+                        local function setValue(v, silent)
+                            dd._value = quantize(tonumber(v) or minV); renderSlider(); publishD(silent)
+                        end
+                        dd._setValue = setValue
+                        local dragging = false
+                        local function fromInput(inputObject)
+                            if not inputObject.Position then return end
+                            local pt, size = trackBar.AbsolutePosition, trackBar.AbsoluteSize
+                            if size.X <= 0 then return end
+                            setValue(minV + math.clamp((inputObject.Position.X - pt.X) / size.X, 0, 1) * (maxV - minV))
+                        end
+                        bind(window, trackBar.InputBegan, function(inputObject)
+                            if inputObject.UserInputType == Enum.UserInputType.MouseButton1 or inputObject.UserInputType == Enum.UserInputType.Touch then
+                                dragging = true; fromInput(inputObject)
+                            end
+                        end)
+                        bind(window, UserInputService.InputChanged, function(inputObject)
+                            if dragging and (inputObject.UserInputType == Enum.UserInputType.MouseMovement or inputObject.UserInputType == Enum.UserInputType.Touch) then fromInput(inputObject) end
+                        end)
+                        bind(window, UserInputService.InputEnded, function(inputObject)
+                            if inputObject.UserInputType == Enum.UserInputType.MouseButton1 or inputObject.UserInputType == Enum.UserInputType.Touch then dragging = false end
+                        end)
+                        registerConfigField(dd.Flag, function() return dd._value end,
+                            function(v, silent) setValue(v, silent) end,
+                            function(v) return type(v) == "number" end,
+                            function(silent) publishD(silent) end)
+                        setValue(dd._value, true)
+                    elseif kind2 == "Color" then
+                        dd._value = dd.Default or accent
+                        local nameLabel = label(rowFrame, dd.Name or "", UDim2.fromOffset(contentW - 40 * unit, rowHs[i]), theme.text)
+                        nameLabel.Position = UDim2.fromOffset(10 * unit, 0); nameLabel.TextSize = fontPixels(13) * unit
+                        nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+                        local swatch = button(rowFrame, "", UDim2.fromOffset(16, 16), dd._value)
+                        swatch.Name = "SettingsColorSwatch"; swatch.Position = UDim2.fromOffset(contentW - 26 * unit, (rowHs[i] - 16 * unit) / 2)
+                        swatch:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 5)
+                        local item = {}
+                        function item:GetColor() return dd._value end
+                        function item:SetColor(c, silent)
+                            if typeof(c) ~= "Color3" then return end
+                            dd._value = c; swatch.BackgroundColor3 = c; publishD(silent)
+                        end
+                        function item:GetAlpha() return dd._alpha or 1 end
+                        function item:SetAlpha(a) dd._alpha = a end
+                        dd._pickerItem = item
+                        bind(window, swatch.MouseButton1Click, function()
+                            openColorPicker(swatch, function() return item:GetColor() end, function(v) item:SetColor(v) end,
+                                function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end)
+                        end)
+                        registerConfigField(dd.Flag, function() return item:GetColor() end,
+                            function(v, silent) item:SetColor(v, silent) end,
+                            function(v) return typeof(v) == "Color3" end,
+                            function(silent) publishD(silent) end)
+                        item:SetColor(dd._value, true)
+                    else
+                        dd._value = dd.Default and true or false
+                        local nameLabel = label(rowFrame, dd.Name or "", UDim2.fromOffset(contentW - 84 * unit, rowHs[i]), theme.text)
+                        nameLabel.Position = UDim2.fromOffset(10 * unit, 0); nameLabel.TextSize = fontPixels(13) * unit
+                        nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+                        local swatch = nil
+                        if typeof(dd.Color) == "Color3" then
+                            swatch = button(rowFrame, "", UDim2.fromOffset(16, 16), dd.Color)
+                            swatch.Name = "SettingsColorSwatch"; swatch.Position = UDim2.fromOffset(contentW - 58 * unit, (rowHs[i] - 16 * unit) / 2)
+                            swatch:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 5)
+                        end
+                        local hit = button(rowFrame, "", UDim2.fromOffset(32, 20), theme.control)
+                        hit.Name = "SettingsToggleHit"; hit.Position = UDim2.fromOffset(contentW - 42 * unit, (rowHs[i] - 20 * unit) / 2)
+                        corner(hit, 10)
+                        local knob = create("Frame", { Name = "SettingsToggleKnob", AnchorPoint = Vector2.new(0, 0.5),
+                            Position = UDim2.new(0, 2, 0.5, 0), Size = UDim2.fromOffset(16, 16),
+                            BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0 }, hit)
+                        corner(knob, 8)
+                        local function renderToggle()
+                            hit.BackgroundColor3 = dd._value and accent or theme.control
+                            knob.Position = dd._value and UDim2.new(1, -18, 0.5, 0) or UDim2.new(0, 2, 0.5, 0)
+                        end
+                        local function setValue(v, silent)
+                            dd._value = not not v; renderToggle(); publishD(silent)
+                        end
+                        dd._setValue = setValue
+                        bind(window, hit.MouseButton1Click, function() setValue(not dd._value) end)
+                        registerConfigField(dd.Flag, function() return dd._value end,
+                            function(v, silent) setValue(v, silent) end,
+                            function(v) return type(v) == "boolean" end,
+                            function(silent) publishD(silent) end)
+                        setValue(dd._value, true)
+                    end
+                    cy = cy + rowHs[i] + 1 * unit
+                end
+                y = y + cardH + 10 * unit
+            end
+            index = index + 1
+        end
+        return y
+    end
+    local function openSettingsPopup(anchor, title, settings)
+        if window._popup and window._popup.anchor == anchor then closePopup(); return end
+        closePopup()
+        local unit = scale.Scale
+        settings = settings or {}
+        local widthUnits = math.max(240, math.min(285, referenceTextWidth(title or "") + 60))
+        for _, d in ipairs(settings) do
+            local kind = d.Type or "Toggle"
+            if kind == "Slider" then widthUnits = math.max(widthUnits, referenceTextWidth(d.Name or "") + 130)
+            elseif kind == "Toggle" then widthUnits = math.max(widthUnits, referenceTextWidth(d.Name or "") + 110)
+            else
+                local pills = 16
+                for _, option in ipairs(d.Options or {}) do pills = pills + (referenceTextWidth(tostring(option)) + 30) end
+                widthUnits = math.max(widthUnits, math.min(285, pills))
+            end
+        end
+        local width, height = math.floor(widthUnits * unit), 60 * unit
+        local frame = create("CanvasGroup", { Name = "SettingsPopup", Size = UDim2.fromOffset(width, height),
+            BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0, BorderSizePixel = 0 }, popupLayer)
+        corner(frame, 8 * unit)
+        local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
+        local titleLabel = label(frame, title or "", UDim2.fromOffset(width - 24 * unit, 18 * unit), theme.text)
+        titleLabel.Position = UDim2.fromOffset(12 * unit, 12 * unit); titleLabel.TextSize = fontPixels(15) * unit
+        titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+        local endY = renderSettingsBody(frame, settings, unit, width - 20 * unit, 40 * unit)
+        height = math.max(height, endY + 12 * unit)
+        frame.Size = UDim2.fromOffset(width, height)
+        local popup = { anchor = anchor, placement = "below", gap = 5 * unit, referenceFit = true, kind = "Settings", connections = {} }
+        popup.frame, popup.width, popup.height = frame, width, height
+        window._popup = popup
+        local function track(signal, fn) table.insert(popup.connections, signal:Connect(fn)) end
+        track(anchor:GetPropertyChangedSignal("AbsolutePosition"), function() updatePopupPosition(popup) end)
+        track(anchor:GetPropertyChangedSignal("AbsoluteSize"), closePopup)
+        updatePopupPosition(popup)
+        animatePopup(frame)
+    end
+    local function openColorClipboard(anchor, item)
+        if window._popup and window._popup.anchor == anchor then closePopup(); return end
+        closePopup()
+        local unit = scale.Scale
+        local width, itemH, gap = 100 * unit, 26 * unit, 5 * unit
+        local height = 2 * itemH + 3 * gap
+        local frame = create("CanvasGroup", { Name = "ColorClipboardPopup", Size = UDim2.fromOffset(width, height),
+            BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0, BorderSizePixel = 0 }, popupLayer)
+        corner(frame, 8 * unit)
+        local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
+        local function toHex()
+            local c = item:GetColor()
+            return string.format("#%02X%02X%02X%02X", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5),
+                math.floor(c.B * 255 + 0.5), math.floor((item.GetAlpha and item:GetAlpha() or 1) * 255 + 0.5))
+        end
+        local function fromHex(text)
+            local hex = tostring(text or ""):gsub("#", ""):gsub("%s", "")
+            if #hex == 6 then hex = hex .. "FF" end
+            if #hex ~= 8 or not hex:match("^%x+$") then return nil end
+            return Color3.fromRGB(tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16)),
+                tonumber(hex:sub(7, 8), 16) / 255
+        end
+        local copy = button(frame, "Copy", UDim2.fromOffset(width - 2 * gap, itemH), theme.control)
+        copy.Name = "ColorClipboardCopy"; copy.Position = UDim2.fromOffset(gap, gap); copy.TextSize = fontPixels(13) * unit
+        local paste = button(frame, "Paste", UDim2.fromOffset(width - 2 * gap, itemH), theme.control)
+        paste.Name = "ColorClipboardPaste"; paste.Position = UDim2.fromOffset(gap, 2 * gap + itemH); paste.TextSize = fontPixels(13) * unit
+        bind(window, copy.MouseButton1Click, function()
+            window._colorClipboard = toHex()
+            if type(setclipboard) == "function" then pcall(setclipboard, window._colorClipboard) end
+            closePopup()
+        end)
+        bind(window, paste.MouseButton1Click, function()
+            local text = window._colorClipboard
+            if type(getclipboard) == "function" then
+                local ok, clip = pcall(getclipboard)
+                if ok and type(clip) == "string" and clip ~= "" then text = clip end
+            end
+            local color, alpha = fromHex(text)
+            if color then
+                item:SetColor(color)
+                if alpha and item.SetAlpha then item:SetAlpha(alpha) end
+            end
+            closePopup()
+        end)
+        local popup = { anchor = anchor, placement = "below", gap = 5 * unit, referenceFit = true, kind = "ColorClipboard", connections = {} }
+        popup.frame, popup.width, popup.height = frame, width, height
+        window._popup = popup
+        table.insert(popup.connections, anchor:GetPropertyChangedSignal("AbsolutePosition"):Connect(function() updatePopupPosition(popup) end))
+        updatePopupPosition(popup)
+        animatePopup(frame)
+    end
+    openColorPicker = function(anchor, getColor, setColor, getAlpha, setAlpha, presetColors, settings)
         if window._popup and window._popup.anchor == anchor then closePopup(); return end
         closePopup()
         local unit = scale.Scale * 0.75
-        local popup = { anchor = anchor, width = 283 * unit, height = 325 * unit, placement = "below", gap = 5 * scale.Scale, referenceFit = true, connections = {} }
-        popup.frame = create("Frame", { Name = "ColorPickerPopup", Size = UDim2.fromOffset(popup.width, popup.height),
+        local popup = { anchor = anchor, width = 283 * unit, height = 288 * unit, placement = "below", gap = 5 * scale.Scale, referenceFit = true, connections = {} }
+        popup.frame = create("CanvasGroup", { Name = "ColorPickerPopup", Size = UDim2.fromOffset(popup.width, popup.height),
             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0, BorderSizePixel = 0 }, popupLayer)
         corner(popup.frame, 15 * unit)
         local outline = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); outline.Transparency = 0.765
@@ -1848,28 +2153,12 @@ function Library:CreateWindow(options)
         local opacityMarker = create("Frame", { Name = "OpacityMarker", AnchorPoint = Vector2.new(0.5, 0.5),
             Size = offset(14, 14), BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, ZIndex = 2 }, popup.frame)
         corner(opacityMarker, 7 * unit)
-        create("Frame", { Position = offset(10, 282), Size = offset(245, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, popup.frame)
-        local formatButton = button(popup.frame, "HEX", offset(49, 23), theme.control)
-        formatButton.Name = "ColorFormat"; formatButton.Position = offset(10, 292); formatButton.TextSize = 14 * unit
-        local hex = create("TextBox", { Name = "HexInput", Position = offset(62, 292), Size = offset(119, 23),
-            BackgroundColor3 = theme.control, BorderSizePixel = 0, TextColor3 = theme.text, TextSize = 14 * unit,
-            Text = "", ClearTextOnFocus = false }, popup.frame); corner(hex, 6 * unit)
-        local components = {}
-        for i = 1, 3 do
-            local box = create("TextBox", { Name = "ColorComponent" .. i, Position = offset(62 + (i - 1) * 40, 292), Size = offset(37, 23),
-                BackgroundColor3 = theme.control, BorderSizePixel = 0, TextColor3 = theme.text, TextSize = 14 * unit,
-                Text = "", ClearTextOnFocus = false, Visible = false }, popup.frame)
-            corner(box, 6 * unit); components[i] = box
+        if settings and #settings > 0 then
+            create("Frame", { Position = offset(10, 282), Size = offset(245, 1), BackgroundColor3 = theme.separator, BorderSizePixel = 0 }, popup.frame)
+            local endY = renderSettingsBody(popup.frame, settings, unit, 263, 290 * unit)
+            popup.height = math.max(popup.height, endY + 10 * unit)
+            popup.frame.Size = UDim2.fromOffset(popup.width, popup.height)
         end
-        local alphaField = create("TextBox", { Name = "OpacityInput", Position = offset(184, 292), Size = offset(45, 23),
-            BackgroundColor3 = theme.control, BorderSizePixel = 0, TextColor3 = theme.text, TextSize = 14 * unit,
-            Text = "", ClearTextOnFocus = false }, popup.frame); corner(alphaField, 6 * unit)
-        local save = button(popup.frame, "+", offset(23, 23), theme.control)
-        save.Name = "SaveColor"; save.Position = offset(232, 292); save.TextSize = 16 * unit
-        local savedLayer = create("Frame", { Name = "SavedColors", Position = offset(10, 330), Size = offset(245, 1), BackgroundTransparency = 1 }, popup.frame)
-        local formatMenu = create("Frame", { Name = "ColorFormatMenu", Position = offset(10, 219), Size = offset(68, 69),
-            BackgroundColor3 = theme.control, BorderSizePixel = 0, Visible = false, ZIndex = 3 }, popup.frame); corner(formatMenu, 6 * unit)
-        local function byte(x) return math.floor(math.clamp(x, 0, 1) * 255 + 0.5) end
         local markerTweens, markerTargets = {}, {}
         local function moveMarker(key, marker, x, y)
             local previous = markerTargets[key]
@@ -1896,45 +2185,8 @@ function Library:CreateWindow(options)
             moveMarker("sv", svMarker, 10 + math.clamp(245 * sat, 2, 243), 10 + math.clamp(245 * (1 - val), 2, 243))
             moveMarker("hue", hueMarker, 269, 10 + 245 * h)
             moveMarker("alpha", opacityMarker, 10 + math.clamp(245 * alpha, 2, 243), 271)
-            hex.Text = string.format("#%02X%02X%02X%02X", byte(color.R), byte(color.G), byte(color.B), byte(alpha))
-            alphaField.Text = format == "HEX" and (tostring(math.floor(alpha * 100 + 0.5)) .. "%") or tostring(byte(alpha))
-            local vals = format == "HSV" and { h, sat, val } or { color.R, color.G, color.B }
-            for i, box in ipairs(components) do box.Text = tostring(byte(vals[i])); box.Visible = format ~= "HEX" end
-            hex.Visible = format == "HEX"; formatButton.Text = format
         end
         popup.refresh = refresh
-        for i, mode in ipairs({ "RGB", "HSV", "HEX" }) do
-            local option = button(formatMenu, mode, offset(68, 23), theme.control)
-            option.Position = offset(0, (i - 1) * 23); option.TextSize = 14 * unit; option.ZIndex = 4
-            track(option.MouseButton1Click, function() format = mode; formatMenu.Visible = false; refresh() end)
-        end
-        track(formatButton.MouseButton1Click, function() formatMenu.Visible = not formatMenu.Visible end)
-        track(hex.FocusLost, function()
-            local input = hex.Text:gsub("^#", "")
-            if (#input == 6 or #input == 8) and input:match("^%x+$") then
-                setColor(Color3.fromRGB(tonumber(input:sub(1, 2), 16), tonumber(input:sub(3, 4), 16), tonumber(input:sub(5, 6), 16)))
-                if #input == 8 then setAlpha(tonumber(input:sub(7, 8), 16) / 255) end
-            end
-            refresh()
-        end)
-        for _, box in ipairs(components) do
-            track(box.FocusLost, function()
-                local values = {}
-                for i, field in ipairs(components) do
-                    local n = tonumber(field.Text)
-                    if not n then refresh(); return end
-                    values[i] = math.clamp(n, 0, 255) / 255
-                end
-                if format == "HSV" then h, sat, val = values[1], values[2], values[3]; setColor(Color3.fromHSV(h, sat, val))
-                else setColor(Color3.fromRGB(values[1] * 255, values[2] * 255, values[3] * 255)) end
-                refresh()
-            end)
-        end
-        track(alphaField.FocusLost, function()
-            local n = tonumber((alphaField.Text:gsub("%%", "")))
-            if n then setAlpha(math.clamp(n / (format == "HEX" and 100 or 255), 0, 1)) end
-            refresh()
-        end)
         local dragging, dragKind
         local function updateFromInput(input)
             if not dragging or not input.Position then return end
@@ -1964,40 +2216,14 @@ function Library:CreateWindow(options)
         track(UserInputService.InputEnded, function(input)
             if input == dragging then updateFromInput(input); dragging = nil end
         end)
-        local savedConnections = {}
-        local function redrawSaved()
-            for _, conn in ipairs(savedConnections) do conn:Disconnect() end
-            savedConnections = {}
-            for _, child in ipairs(savedLayer:GetChildren()) do child:Destroy() end
-            local choices = {}
-            for _, c in ipairs(presetColors or {}) do if #choices < 27 and typeof(c) == "Color3" then table.insert(choices, { color = c, alpha = 1 }) end end
-            for i = #window._savedColors, 1, -1 do if #choices < 27 then table.insert(choices, window._savedColors[i]) end end
-            local rows = math.ceil(#choices / 9)
-            savedLayer.Size = offset(245, rows * 27)
-            popup.height = (325 + (rows > 0 and 8 + 27 * rows or 0)) * unit
-            popup.frame.Size = UDim2.fromOffset(popup.width, popup.height)
-            for i, saved in ipairs(choices) do
-                local chip = button(savedLayer, "", offset(20, 20), saved.color)
-                chip.Name = "SavedColor"; chip.Position = offset(((i - 1) % 9) * 27, math.floor((i - 1) / 9) * 27)
-                chip.BackgroundTransparency = 1 - saved.alpha
-                table.insert(savedConnections, chip.MouseButton1Click:Connect(function() setColor(saved.color); setAlpha(saved.alpha); refresh() end))
-            end
-            updatePopupPosition(popup)
-        end
         popup.cleanup = function()
-            for _, conn in ipairs(savedConnections) do conn:Disconnect() end
             for _, motion in pairs(markerTweens) do motion:Cancel() end
         end
-        track(save.MouseButton1Click, function()
-            table.insert(window._savedColors, { color = getColor(), alpha = getAlpha() })
-            if #window._savedColors > 27 then table.remove(window._savedColors, 1) end
-            redrawSaved()
-        end)
         track(anchor:GetPropertyChangedSignal("AbsolutePosition"), function() updatePopupPosition(popup) end)
         track(anchor:GetPropertyChangedSignal("AbsoluteSize"), closePopup)
-        refresh(); redrawSaved()
-        local appear = create("UIScale", { Scale = 0.96 }, popup.frame)
-        TweenService:Create(appear, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+        updatePopupPosition(popup)
+        refresh()
+        animatePopup(popup.frame)
     end
 
     -- Shared world/preset description tooltip: 300ms hover, 200ms cubic-out.
@@ -2070,7 +2296,7 @@ function Library:CreateWindow(options)
         local unit, selected = scale.Scale, 1
         local popup = { anchor = anchor, width = 250 * unit, height = 205 * unit,
             placement = "below", gap = 5 * unit, kind = "BindingEditor", connections = {} }
-        popup.frame = create("Frame", { Name = "BindingEditor", Size = UDim2.fromOffset(popup.width, popup.height),
+        popup.frame = create("CanvasGroup", { Name = "BindingEditor", Size = UDim2.fromOffset(popup.width, popup.height),
             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0, BorderSizePixel = 0 }, popupLayer)
         corner(popup.frame, 15 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
         self._popup = popup
@@ -2187,8 +2413,7 @@ function Library:CreateWindow(options)
             popup.refresh()
         end)
         popup.refresh(); updatePopupPosition(popup)
-        local appear = create("UIScale", { Scale = 0.96 }, popup.frame)
-        TweenService:Create(appear, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+        animatePopup(popup.frame)
         return true
     end
 
@@ -2227,7 +2452,7 @@ function Library:CreateWindow(options)
         end
         local navIcon = icon(navButton, requestedIcon, UDim2.fromOffset(15, 15), theme.text)
         navIcon.Name = "NavigationIcon"
-        navIcon.Position = UDim2.new(0, 10, 0.5, -7.5); navIcon.ImageTransparency = 0.4
+        navIcon.Position = UDim2.new(0, 10, 0.5, -7); navIcon.ImageTransparency = 0.4
         local navText = label(navButton, tab.Name, UDim2.new(1, -43, 1, 0), theme.text)
         navText.Position = UDim2.fromOffset(35, 0); navText.TextSize = fontPixels(13, "semibold"); navText.FontFace = semiboldFont; navText.TextTransparency = 0.4
         if parentTab and not parentTab._expanded then navText.TextTransparency = 1; navIcon.ImageTransparency = 1 end
@@ -2372,7 +2597,7 @@ function Library:CreateWindow(options)
             padding(heading, 0, 3, 0, 22)
             heading.BackgroundTransparency = 0.25; heading.BackgroundColor3 = Color3.fromRGB(35, 37, 39); corner(heading, 5)
             local headingIcon = icon(holder, "user", UDim2.fromOffset(13, 13), accent)
-            headingIcon.Position = UDim2.new(0.5, -70, 0, 5.5)
+            headingIcon.Position = UDim2.new(0.5, -70, 0, 5)
             -- Reference toolbar decorations; these are not game features.
             local teammateIcon = icon(holder, "preview-teammate", UDim2.fromOffset(14, 14), theme.text)
             teammateIcon.Position = UDim2.new(0.5, 16, 0, 5)
@@ -2672,13 +2897,27 @@ function Library:CreateWindow(options)
                     function(v, silent) item:SetColor(v, silent) end, function(v) return typeof(v) == "Color3" end,
                     function(silent) publishValue(opts.ColorFlag, selectedColor, opts.ColorCallback, silent) end)
                 installAlpha(item, swatch, opts)
-                if opts.ColorFlag then
-                    bind(window, swatch.MouseButton2Click, function() if item._enabled ~= false then window:OpenBindingEditor(opts.ColorFlag, swatch) end end)
-                end
+                bind(window, swatch.MouseButton2Click, function()
+                    if item._enabled == false then return end
+                    openColorClipboard(swatch, item)
+                end)
                 bind(window, swatch.MouseButton1Click, function()
                     if item._enabled == false then return end
                     openColorPicker(swatch, function() return item:GetColor() end, function(v) item:SetColor(v) end,
-                        function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors)
+                        function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors, opts.Settings)
+                end)
+            end
+            local function attachSettings(container, opts, rightOffset, item)
+                if type(opts.Settings) ~= "table" or #opts.Settings == 0 then return end
+                if typeof(opts.Color) == "Color3" then return end
+                local moreButton = button(container, "", UDim2.fromOffset(22, 22), theme.control)
+                moreButton.Name = "SettingsButton"; moreButton.BackgroundTransparency = 1
+                moreButton.Position = UDim2.new(1, -rightOffset, 0.5, -11)
+                local glyph = icon(moreButton, "more", UDim2.fromOffset(13, 13), theme.text)
+                glyph.Position = UDim2.fromOffset(math.floor((22 - 13) / 2 + 0.5), math.floor((22 - 13) / 2 + 0.5))
+                bind(window, moreButton.MouseButton1Click, function()
+                    if item._enabled == false then return end
+                    openSettingsPopup(moreButton, opts.Name or "", opts.Settings)
                 end)
             end
             local function control(flag, initial, render, fn)
@@ -2725,6 +2964,14 @@ function Library:CreateWindow(options)
                     applySearch()
                 end
                 function item:IsVisible() return entry.userVisible end
+                if type(opts.Settings) == "table" and #opts.Settings > 0 and typeof(opts.Color) ~= "Color3" then
+                    local right = 58
+                    if container:FindFirstChild("DropdownButton") then right = reference.selectWidth + 26
+                    elseif container:FindFirstChild("SliderValue") then right = 50
+                    elseif container:FindFirstChild("KeybindButton") or container:FindFirstChild("KeybindModeButton") then right = 86
+                    elseif container:FindFirstChildOfClass("TextBox") then right = 151 end
+                    attachSettings(container, opts, right, item)
+                end
                 if opts.Disabled then item:SetEnabled(false) end
                 if opts.Visible == false then item:SetVisible(false) end
                 return item
@@ -2740,6 +2987,22 @@ function Library:CreateWindow(options)
                 action.Position = UDim2.fromOffset(0, 4)
                 bind(window, action.MouseButton1Click, function() callback(opts.Callback) end)
                 return action
+            end
+            function section:Popper(opts)
+                opts = opts or {}
+                local container = register(row(nil, 38), opts.Name or "Popper", nil, opts.Description)
+                local hit = button(container, "", UDim2.fromScale(1, 1), theme.control)
+                hit.Name = "PopperRow"; hit.BackgroundTransparency = 1
+                local nameLabel = label(container, opts.Name or "", UDim2.new(1, -44, 1, 0), theme.text)
+                nameLabel.Position = UDim2.fromOffset(12, 0); nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+                local arrow = icon(container, "chevron-right", UDim2.fromOffset(13, 13), theme.text)
+                arrow.Name = "PopperArrow"; arrow.Position = UDim2.new(1, -25, 0.5, -6)
+                local item = {}
+                bind(window, hit.MouseButton1Click, function()
+                    if item._enabled == false then return end
+                    openSettingsPopup(hit, opts.Name or "", opts.Settings or {})
+                end)
+                return installState(item, container, { Disabled = opts.Disabled, Visible = opts.Visible })
             end
             function section:Toggle(opts)
                 opts = opts or {}
@@ -2877,7 +3140,7 @@ function Library:CreateWindow(options)
                 local selectedLabel = label(selectButton, "", UDim2.new(1, -26, 1, 0), theme.muted)
                 selectedLabel.Position = UDim2.fromOffset(6, 0); selectedLabel.TextSize = fontPixels(13); selectedLabel.TextColor3 = Color3.fromRGB(189, 189, 194)
                 local arrow = icon(selectButton, "chevron-down", UDim2.fromOffset(11, 11), Color3.fromRGB(189, 189, 194))
-                arrow.Name = "DropdownArrow"; arrow.Position = UDim2.new(1, -17, 0.5, -5.5)
+                arrow.Name = "DropdownArrow"; arrow.Position = UDim2.new(1, -17, 0.5, -6)
                 local function copy(t)
                     local result = {}; for _, v in ipairs(t) do table.insert(result, v) end; return result
                 end
@@ -2961,7 +3224,7 @@ function Library:CreateWindow(options)
                     local fullHeight = #items * rowHeight + 14 * uiScale
                     local maxHeight = playersStyle and math.min(300 * uiScale, popupLayer.AbsoluteSize.Y - 12 * uiScale) or (popupLayer.AbsoluteSize.Y - 12 * uiScale)
                     local height = math.min(fullHeight, math.max(rowHeight + 14 * uiScale, maxHeight))
-                    local frame = create("Frame", { Name = "DropdownPopup", Size = UDim2.fromOffset(width, height),
+                    local frame = create("CanvasGroup", { Name = "DropdownPopup", Size = UDim2.fromOffset(width, height),
                         BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0,
                         BorderSizePixel = 0, ClipsDescendants = true }, popupLayer)
                     corner(frame, 8 * uiScale); local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
@@ -2985,7 +3248,7 @@ function Library:CreateWindow(options)
                         local mark
                         if multi then
                             mark = icon(option, "check", UDim2.fromOffset(13 * uiScale, 13 * uiScale), theme.text)
-                            mark.Position = UDim2.new(0, 12 * uiScale, 0.5, -6.5 * uiScale)
+                            mark.Position = UDim2.new(0, 12 * uiScale, 0.5, -7 * uiScale)
                         end
                         -- Single rows have no checkmark column (players_ui
                         -- reference); multi rows keep the 34px check column.
@@ -3014,8 +3277,7 @@ function Library:CreateWindow(options)
                         end
                     end
                     popup.refresh(); updatePopupPosition(popup)
-                    local appear = create("UIScale", { Scale = 0.96 }, frame)
-                    TweenService:Create(appear, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+                    animatePopup(frame)
                 end
                 bind(window, selectButton.MouseButton1Click, open)
                 bind(window, rowHit.MouseButton1Click, open)
@@ -3063,7 +3325,7 @@ function Library:CreateWindow(options)
                 bind(window, swatch.MouseButton1Click, function()
                     if item._enabled == false then return end
                     openColorPicker(swatch, function() return item:Get() end, function(v) item:Set(v) end,
-                        function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors)
+                        function() return item:GetAlpha() end, function(v) item:SetAlpha(v) end, opts.Colors, opts.Settings)
                 end)
                 return installState(item, container, opts)
             end
@@ -3138,7 +3400,7 @@ function Library:CreateWindow(options)
                         local unit = scale.Scale
                         local popup = { anchor = modeButton, width = 140 * unit, height = 110 * unit,
                             placement = "below", gap = 5 * unit, connections = {} }
-                        popup.frame = create("Frame", { Name = "KeybindModePopup", Size = UDim2.fromOffset(popup.width, popup.height),
+                        popup.frame = create("CanvasGroup", { Name = "KeybindModePopup", Size = UDim2.fromOffset(popup.width, popup.height),
                             BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0, BorderSizePixel = 0 }, popupLayer)
                         corner(popup.frame, 8 * unit); local edge = stroke(popup.frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
                         window._popup = popup
@@ -3155,8 +3417,7 @@ function Library:CreateWindow(options)
                             track(option.MouseButton1Click, function() item:SetMode(choice); closePopup() end)
                         end
                         updatePopupPosition(popup)
-                        local appear = create("UIScale", { Scale = 0.96 }, popup.frame)
-                        TweenService:Create(appear, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+                        animatePopup(popup.frame)
                     end)
                 end
                 bind(window, UserInputService.InputBegan, function(input, processed)

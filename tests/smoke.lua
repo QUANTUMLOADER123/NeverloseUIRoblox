@@ -257,7 +257,7 @@ do
         if object.Name == "ProfileArrow" then profileArrow = object end
     end
     assert(saveIcon and saveIcon.Position.Y.Scale == 0.5 and saveIcon.Position.Y.Offset == -7)
-    assert(profileArrow and profileArrow.Position.Y.Scale == 0.5 and profileArrow.Position.Y.Offset == -6.5)
+    assert(profileArrow and profileArrow.Position.Y.Scale == 0.5 and profileArrow.Position.Y.Offset == -6)
     local profile = saveIcon.Parent
     assert(profile.Name == "ProfileControl" and profile.Position.X.Offset == 11 and profile.Position.Y.Offset == 13)
     assert(profile.Size.X.Offset == 128 and profile.Size.Y.Offset == 30)
@@ -287,7 +287,7 @@ local referenceLogoFrame = logoFrame and logoFrame:FindFirstChild("ReferenceLogo
 assert(referenceLogoFrame and referenceLogoFrame.Size.X.Offset == 23 and referenceLogoFrame:FindFirstChild("ReferenceLogoPixel"))
 local parent = window:CreateTab({ Name = "Visuals" })
 assert(parent._navText.TextSize == 15 and parent._navIcon.Image == "")
-assert(parent._navIcon.Position.Y.Scale == 0.5 and parent._navIcon.Position.Y.Offset == -7.5)
+assert(parent._navIcon.Position.Y.Scale == 0.5 and parent._navIcon.Position.Y.Offset == -7)
 for _, pixel in ipairs(parent._navIcon:GetChildren()) do
     if pixel.Name == "ReferenceGlyphPixel" then
         assert(pixel.Position.X.Scale == 0 and pixel.Position.Y.Scale == 0)
@@ -513,7 +513,7 @@ assert(dropdown:Get() == "B")
 local trigger
 for _, object in ipairs(instances) do if object.Name == "DropdownButton" then trigger = object end end
 assert(trigger and trigger.Position.X.Scale == 1 and trigger.Position.X.Offset == -132 and trigger.Size.X.Offset == 132)
-assert(trigger:FindFirstChild("DropdownArrow").Position.Y.Offset == -5.5)
+assert(trigger:FindFirstChild("DropdownArrow").Position.Y.Offset == -6)
 assert(math.abs(trigger.BackgroundTransparency - (1 - 0.470588267) * 0.5) < 0.000001)
 trigger.AbsolutePosition = { X = 300, Y = 100 }; trigger.AbsoluteSize = { X = 134, Y = 24 }
 assert(section._entries[1].object.Size.Y.Offset == 24)
@@ -590,9 +590,8 @@ assert(window._popup and window._popup.frame.Name == "ColorPickerPopup")
 assert(window._popup.frame.Position.X.Offset == 150 and window._popup.frame.Position.Y.Offset == 141)
 local picker = window._popup.frame
 assert(picker.BackgroundTransparency == 0)
-assert(picker.Size.X.Offset == 283 * 0.75 and picker.Size.Y.Offset == 325 * 0.75)
+assert(picker.Size.X.Offset == 283 * 0.75 and picker.Size.Y.Offset == 288 * 0.75)
 local sv, hue, opacity = picker:FindFirstChild("SaturationValue"), picker:FindFirstChild("HueBar"), picker:FindFirstChild("OpacityBar")
-local hex, alphaField = picker:FindFirstChild("HexInput"), picker:FindFirstChild("OpacityInput")
 assert(sv and sv.Size.X.Offset == 245 * 0.75 and sv.Size.Y.Offset == 245 * 0.75 and hue.Position.X.Offset == 265 * 0.75 and hue.Position.Y.Offset == 10 * 0.75 and hue.Size.X.Offset == 8 * 0.75 and hue.Size.Y.Offset == 245 * 0.75 and opacity.Position.Y.Offset == 267 * 0.75)
 assert(sv:FindFirstChild("SVWhite"):FindFirstChildOfClass("UICorner"))
 assert(sv:FindFirstChild("SVBlack"):FindFirstChildOfClass("UICorner"))
@@ -601,16 +600,12 @@ assert(hue:FindFirstChildOfClass("UIGradient").Rotation == 90)
 assert(picker:FindFirstChild("HueMarker").Position.X.Offset == 269 * 0.75)
 assert(picker:FindFirstChild("SVMarker").Size.X.Offset == 16 * 0.75 and picker:FindFirstChild("HueMarker").Size.X.Offset == 20 * 0.75)
 assert(picker:FindFirstChild("OpacityMarker").Size.X.Offset == 14 * 0.75)
-assert(hex.Text == "#6496C8FF" and alphaField.Text == "100%")
-hex.Text = "#FF000080"; hex.FocusLost:Fire()
-assert(tintToggle:GetColor().R == 1 and tintToggle:GetColor().G == 0 and math.abs(tintToggle:GetAlpha() - 128/255) < 0.00001)
-hex.Text = "invalid"; hex.FocusLost:Fire(); assert(hex.Text == "#FF000080")
-alphaField.Text = "25%"; alphaField.FocusLost:Fire(); assert(tintToggle:GetAlpha() == 0.25 and window.Flags.swatch_alpha == 0.25)
 opacity.AbsolutePosition = { X = 100, Y = 300 }; opacity.AbsoluteSize = { X = 245 * 0.75, Y = 8 * 0.75 }
 local mouse = { UserInputType = Enum.UserInputType.MouseButton1, Position = { X = 100 + 245 * 0.75 / 2, Y = 303 } }
 opacity.InputBegan:Fire(mouse); input.InputEnded:Fire(mouse)
 assert(math.abs(tintToggle:GetAlpha() - 0.5) < 0.00001)
-alphaField.Text = "25%"; alphaField.FocusLost:Fire(); assert(alphaEvents > 0 and colorEvents > 0)
+assert(alphaEvents > 0)
+tintToggle:SetColor(Color3.fromRGB(255, 0, 0)); tintToggle:SetAlpha(1)
 sv.AbsolutePosition = { X = 100, Y = 100 }; sv.AbsoluteSize = { X = 245 * 0.75, Y = 245 * 0.75 }
 local touch = { UserInputType = Enum.UserInputType.Touch, Position = { X = 100 + 245 * 0.75 / 2, Y = 100 + 245 * 0.75 / 2 } }
 sv.InputBegan:Fire(touch); assert(math.abs(tintToggle:GetColor().R - 0.5) < 0.00001)
@@ -620,6 +615,7 @@ hue.AbsolutePosition = { X = 100, Y = 200 }; hue.AbsoluteSize = { X = 8 * 0.75, 
 local hueTouch = { UserInputType = Enum.UserInputType.Touch, Position = { X = 103, Y = 200 + 245 * 0.75 / 3 } }
 hue.InputBegan:Fire(hueTouch); input.InputEnded:Fire(hueTouch)
 assert(tintToggle:GetColor().G > 0.99 and tintToggle:GetColor().R < 0.01)
+assert(colorEvents > 0)
 -- Retargeting a marker cancels the previous tween while values update immediately.
 do
 tweenService.deferred = true; tweenService.pending = {}
@@ -633,30 +629,9 @@ assert(math.abs(tintToggle:GetColor().G - (1 - 20/(245 * 0.75))) < 0.00001)
 input.InputEnded:Fire(touch)
 markerMotion2:Finish(); tweenService.deferred = false; tweenService.pending = {}
 end
-local formatButton, formatMenu = picker:FindFirstChild("ColorFormat"), picker:FindFirstChild("ColorFormatMenu")
-formatButton.MouseButton1Click:Fire(); assert(formatMenu.Visible)
-local rgb
-for _, option in ipairs(formatMenu:GetChildren()) do if option.Text == "RGB" then rgb = option end end
-assert(rgb); rgb.MouseButton1Click:Fire(); assert(not formatMenu.Visible and not hex.Visible)
-local r,g,b = picker:FindFirstChild("ColorComponent1"), picker:FindFirstChild("ColorComponent2"), picker:FindFirstChild("ColorComponent3")
-r.Text = "12"; g.Text = "34"; b.Text = "56"; r.FocusLost:Fire()
-assert(math.floor(tintToggle:GetColor().B * 255 + 0.5) == 56)
-formatButton.MouseButton1Click:Fire()
-local hsv
-for _, option in ipairs(formatMenu:GetChildren()) do if option.Text == "HSV" then hsv = option end end
-assert(hsv); hsv.MouseButton1Click:Fire()
-r.Text = "170"; g.Text = "255"; b.Text = "255"; r.FocusLost:Fire()
-assert(tintToggle:GetColor().B > 0.99 and tintToggle:GetColor().R < 0.01)
-formatButton.MouseButton1Click:Fire(); rgb.MouseButton1Click:Fire()
-r.Text = "12"; g.Text = "34"; b.Text = "56"; r.FocusLost:Fire()
-local saveButton = picker:FindFirstChild("SaveColor"); saveButton.MouseButton1Click:Fire()
-assert(picker.Size.Y.Offset == 360 * 0.75)
-local savedLayer = picker:FindFirstChild("SavedColors")
-assert(savedLayer.Size.Y.Offset == 27 * 0.75)
-local saved
-for _, item in ipairs(savedLayer:GetChildren()) do if item.Name == "SavedColor" and not item._destroyed then saved = item end end
-assert(saved); tintToggle:SetColor(Color3.fromRGB(0,0,0)); tintToggle:SetAlpha(1)
-saved.MouseButton1Click:Fire(); assert(math.floor(tintToggle:GetColor().B * 255 + 0.5) == 56 and tintToggle:GetAlpha() == 0.25)
+assert(not picker:FindFirstChild("HexInput") and not picker:FindFirstChild("ColorFormat")
+    and not picker:FindFirstChild("ColorComponent1") and not picker:FindFirstChild("OpacityInput")
+    and not picker:FindFirstChild("SaveColor") and not picker:FindFirstChild("SavedColors"))
 do
     tweenService.deferred = true; tweenService.pending = {}
     touch.Position = { X = 220, Y = 140 }; sv.InputBegan:Fire(touch)
@@ -668,6 +643,100 @@ end
 local eventsAfterClose = colorEvents
 input.InputChanged:Fire({ UserInputType = Enum.UserInputType.MouseMovement, Position = { X = 0, Y = 0 } })
 assert(colorEvents == eventsAfterClose)
+-- Right-click on a color swatch opens the Copy/Paste clipboard popup.
+swatch.MouseButton2Click:Fire()
+assert(window._popup and window._popup.frame.Name == "ColorClipboardPopup")
+local clipPopup = window._popup.frame
+assert(clipPopup:FindFirstChild("ColorClipboardCopy") and clipPopup:FindFirstChild("ColorClipboardPaste"))
+tintToggle:SetColor(Color3.fromRGB(10, 20, 30)); tintToggle:SetAlpha(0.5)
+clipPopup:FindFirstChild("ColorClipboardCopy").MouseButton1Click:Fire()
+assert(not window._popup and window._colorClipboard == "#0A141E80")
+tintToggle:SetColor(Color3.fromRGB(0, 0, 0)); tintToggle:SetAlpha(1)
+swatch.MouseButton2Click:Fire()
+window._popup.frame:FindFirstChild("ColorClipboardPaste").MouseButton1Click:Fire()
+assert(math.floor(tintToggle:GetColor().R * 255 + 0.5) == 10 and math.abs(tintToggle:GetAlpha() - 128/255) < 0.0001)
+
+-- Element settings: "..." button opens the settings popup; Popper row opens it too.
+local function findDesc(root, name)
+    local direct = root:FindFirstChild(name)
+    if direct then return direct end
+    for _, child in ipairs(root:GetChildren()) do
+        local found = findDesc(child, name)
+        if found then return found end
+    end
+    return nil
+end
+local settingsToggle = section:Toggle({ Name = "Grenade Trajectory", Flag = "grenade_enabled", Default = true,
+    Settings = {
+        { Type = "Toggle", Name = "Future Ticks", Flag = "future_ticks", Default = true },
+        { Type = "Slider", Name = "Duration", Flag = "duration", Min = 0, Max = 15, Step = 1, Default = 1, Suffix = "t" },
+        { Type = "Multi", Name = "Flags", Flag = "flags", Options = { "Icon", "Text", "Progress Bar" }, Default = { "Text" } },
+        { Type = "Combo", Name = "Mode", Flag = "mode", Options = { "A", "B" }, Default = "B" },
+    } })
+assert(settingsToggle:Get() == true and window.Flags.grenade_enabled == true)
+local settingsRow = section._entries[#section._entries].object
+local settingsButton = settingsRow:FindFirstChild("SettingsButton")
+assert(settingsButton)
+settingsButton.MouseButton1Click:Fire()
+assert(window._popup and window._popup.frame.Name == "SettingsPopup")
+local settingsPopup = window._popup.frame
+assert(settingsPopup:FindFirstChild("SettingsCard") and window.Flags.future_ticks == true and window.Flags.duration == 1)
+local toggleHit = findDesc(settingsPopup, "SettingsToggleHit")
+assert(toggleHit); toggleHit.MouseButton1Click:Fire()
+assert(window.Flags.future_ticks == false)
+local sliderTrack = findDesc(settingsPopup, "SettingsSliderTrack")
+assert(sliderTrack)
+sliderTrack.AbsolutePosition = { X = 100, Y = 100 }; sliderTrack.AbsoluteSize = { X = 100, Y = 4 }
+sliderTrack.InputBegan:Fire({ UserInputType = Enum.UserInputType.MouseButton1, Position = { X = 150, Y = 102 } })
+input.InputEnded:Fire({ UserInputType = Enum.UserInputType.MouseButton1, Position = { X = 150, Y = 102 } })
+assert(window.Flags.duration == 8)
+local modeA
+local pillCount = 0
+local function scanPills(root)
+    for _, child in ipairs(root:GetChildren()) do
+        if child.Name == "SettingsPill" and not child._destroyed then
+            pillCount = pillCount + 1
+            if child.Text == "A" then modeA = child end
+        end
+        scanPills(child)
+    end
+end
+scanPills(settingsPopup)
+assert(pillCount == 5 and modeA)
+modeA.MouseButton1Click:Fire(); assert(window.Flags.mode == "A")
+local flagsBefore = #window.Flags.flags
+local iconPill
+local function scanIcon(root)
+    for _, child in ipairs(root:GetChildren()) do
+        if child.Name == "SettingsPill" and child.Text == "Icon" then iconPill = child end
+        scanIcon(child)
+    end
+end
+scanIcon(settingsPopup)
+assert(iconPill); iconPill.MouseButton1Click:Fire()
+assert(#window.Flags.flags == flagsBefore + 1)
+settingsButton.MouseButton1Click:Fire(); assert(not window._popup)
+-- Popper: arrow row opens the same settings popup; no "..." button on it.
+local popper = section:Popper({ Name = "World ESP",
+    Settings = { { Type = "Toggle", Name = "Grenade Proximity Warnings", Flag = "world_warn", Default = true } } })
+local popperRow = section._entries[#section._entries].object
+assert(popperRow:FindFirstChild("PopperRow") and popperRow:FindFirstChild("PopperArrow"))
+popperRow:FindFirstChild("PopperRow").MouseButton1Click:Fire()
+assert(window._popup and window._popup.frame.Name == "SettingsPopup" and window.Flags.world_warn == true)
+assert(not popperRow:FindFirstChild("SettingsButton"))
+popperRow:FindFirstChild("PopperRow").MouseButton1Click:Fire(); assert(not window._popup)
+-- Settings of an element with a colorpicker live inside the picker (no "..." button).
+local pickerSettings = section:Dropdown({ Name = "PS", Items = { "A" }, Flag = "ps_item",
+    Color = Color3.fromRGB(9, 9, 9), ColorFlag = "ps_color",
+    Settings = { { Type = "Slider", Name = "Inner", Flag = "inner", Min = 0, Max = 10, Default = 2 } } })
+local psRow = section._entries[#section._entries].object
+assert(not psRow:FindFirstChild("SettingsButton"))
+psRow:FindFirstChild("ColorSwatch").MouseButton1Click:Fire()
+assert(window._popup and window._popup.frame.Name == "ColorPickerPopup")
+assert(window._popup.frame:FindFirstChild("SettingsCard") and not window._popup.frame:FindFirstChild("HexInput"))
+assert(window.Flags.inner == 2)
+psRow:FindFirstChild("ColorSwatch").MouseButton1Click:Fire(); assert(not window._popup)
+
 local tintDropdown = section:Dropdown({ Name = "Model", Items = { "Off", "On" }, Color = swatchColor, ColorFlag = "model_color" })
 assert(tintDropdown:GetColor() == swatchColor and window.Flags.model_color == swatchColor)
 local dropdownRow = section._entries[#section._entries].object
