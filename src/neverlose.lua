@@ -97,11 +97,15 @@ local function create(class, properties, parent)
         -- weight; the base transparency 0.4 puts measured stems at the 2px mark.
         local function syncStroke()
             object.TextStrokeColor3 = object.TextColor3 or theme.text
-            object.TextStrokeTransparency = 1 - (1 - 0.4) * (1 - (object.TextTransparency or 0))
             -- 8-10px captions already match the hinted reference stems; the
             -- compensation only applies at the 12px+ sizes where FreeType
-            -- snapping doubles the stems.
-            object.TextStrokeThickness = (object.TextSize or 0) >= 12 and 1 or 0
+            -- snapping doubles the stems. Roblox has no stroke thickness
+            -- property (fixed 1px), so the size gate is its transparency.
+            if (object.TextSize or 0) >= 12 then
+                object.TextStrokeTransparency = 1 - (1 - 0.5) * (1 - (object.TextTransparency or 0))
+            else
+                object.TextStrokeTransparency = 1
+            end
         end
         syncStroke()
         object:GetPropertyChangedSignal("TextColor3"):Connect(syncStroke)
