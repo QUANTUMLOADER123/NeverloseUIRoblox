@@ -90,28 +90,6 @@ local function create(class, properties, parent)
     for key, value in pairs(properties or {}) do object[key] = value end
     if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
         object.FontFace = mediumFont
-        -- The bundled Noto Sans family renders its Regular face regardless of the
-        -- requested FontWeight, so every weight request above collapses to thin
-        -- glyphs (1px stems where the reference FreeType-hinted text has 2px).
-        -- A hairline text stroke keyed to the label colour restores the reference
-        -- weight; the base transparency 0.4 puts measured stems at the 2px mark.
-        local function syncStroke()
-            -- The reference renderer draws every label with a solid black edge
-            -- (pixel profile: inter-letter gaps hit 0 against a 40-lum panel),
-            -- and that edge is what makes its text read as crisp. A dark
-            -- outline keyed to the label transparency reproduces it; the
-            -- earlier light halo only smeared the glyphs grey and looked blurry.
-            object.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-            if (object.TextSize or 0) >= 12 then
-                object.TextStrokeTransparency = 1 - (1 - 0.1) * (1 - (object.TextTransparency or 0))
-            else
-                object.TextStrokeTransparency = 1
-            end
-        end
-        syncStroke()
-        object:GetPropertyChangedSignal("TextColor3"):Connect(syncStroke)
-        object:GetPropertyChangedSignal("TextTransparency"):Connect(syncStroke)
-        object:GetPropertyChangedSignal("TextSize"):Connect(syncStroke)
     end
     if parent and object:IsA("GuiObject") and (not properties or properties.LayoutOrder == nil) then
         childOrder[parent] = (childOrder[parent] or 0) + 1
