@@ -408,6 +408,29 @@ local espBox = boxedPreview.Frame:FindFirstChild("ESPBox")
 assert(espBox and espBox.Position.X.Offset == 60 and espBox.Position.Y.Offset == 64)
 assert(espBox:FindFirstChild("HealthBar") and espBox:FindFirstChild("ArmorBar"))
 boxedPreview:Destroy()
+-- 3DModel/2DPlayer: generic preview panels (aliases + groupbox + avatar card).
+do
+    local aliasPreview = nested["3DModel"]({ Title = "Any", Height = 200 })
+    assert(aliasPreview.Viewport:IsA("ViewportFrame") and aliasPreview.Frame.Name == "CharacterPreview")
+    assert(aliasPreview.Frame:FindFirstChild("PreviewPanel") and not aliasPreview.Frame:FindFirstChild("ESPBox"))
+    assert(not aliasPreview:SetModel("definitely-not-a-model"))
+    aliasPreview:Destroy()
+    local boxless = nested:Model3D({ Model = nil })
+    assert(boxless.Frame:FindFirstChild("PreviewPanel"))
+    boxless:Destroy()
+    local alias2 = nested["2DPlayer"]({ Title = "Card", Player = "venade14", Height = 160 })
+    assert(alias2.Frame.Name == "Player2D" and alias2.Avatar and alias2.Avatar.Image == "")
+    local panel = alias2.Avatar.Parent
+    local nameLabel
+    for _, child in ipairs(panel:GetChildren()) do
+        if child.Name == "Player2DName" then nameLabel = child end
+    end
+    assert(nameLabel and nameLabel.Text == "venade14")
+    alias2:SetPlayer(nil)
+    assert(nameLabel.Text == "Player")
+    alias2:SetName("Renamed"); alias2:SetStatus("Online"); alias2:SetVisible(false); alias2:SetVisible(true)
+    alias2:Destroy(); alias2:Destroy()
+end
 local player = services.Players.LocalPlayer
 player.CharacterAdded, player.CharacterAppearanceLoaded = signal(), signal()
 local respawnSource = Instance.new("Model"); respawnSource.Archivable = false
@@ -442,7 +465,7 @@ local playerRow = playerSection._entries[#playerSection._entries].object
 local playerButton = playerRow:FindFirstChild("DropdownButton")
 playerButton.AbsolutePosition = { X = 300, Y = 100 }; playerButton.AbsoluteSize = { X = 134, Y = 24 }
 playerButton.MouseButton1Click:Fire()
-assert(window._popup.width == 134 and window._popup.height == 78 and window._popup.placement == "below")
+assert(window._popup.width == 134 and window._popup.height == 58 and window._popup.placement == "below")
 local playerScroll = window._popup.frame:FindFirstChildOfClass("ScrollingFrame")
 local playerOption
 for _, child in ipairs(playerScroll:GetChildren()) do if child.Name == "DropdownOption" then playerOption = child; break end end
@@ -525,7 +548,7 @@ assert(controlLabel and controlLabel.TextSize == 15 and controlLabel.FontFace.We
 trigger.MouseButton1Click:Fire()
 assert(window._popup and window._popup.frame.Name == "DropdownPopup")
 assert(window._popup.frame.Parent.Name == "PopupLayer")
-assert(window._popup.width == 140 and window._popup.height == 78)
+assert(window._popup.width == 140 and window._popup.height == 58)
 assert(window._popup.frame.Position.X.Offset == 300 and window._popup.frame.Position.Y.Offset == 129)
 assert(section._entries[3].object == trigger.Parent) -- dropdown stays one row
 local popup = window._popup
@@ -542,15 +565,15 @@ for _, child in ipairs(firstOption:GetChildren()) do
     if child:IsA("TextLabel") then firstCaption = child elseif child:IsA("ImageLabel") then firstMark = child end
 end
 assert(firstCaption and firstCaption.Position.X.Offset == 12 and firstMark == nil)
-assert(firstOption:FindFirstChildOfClass("UICorner").CornerRadius.Offset == 5)
-assert(popup.frame:FindFirstChildOfClass("UICorner").CornerRadius.Offset == 8)
+assert(firstOption:FindFirstChildOfClass("UICorner").CornerRadius.Offset == 6)
+assert(popup.frame:FindFirstChildOfClass("UICorner").CornerRadius.Offset == 10)
 end
 firstOption.MouseButton1Click:Fire()
 assert(dropdown:Get() == "A" and window._popup == nil and popup.frame._destroyed)
 -- At the bottom edge, the popup flips above instead of leaving the screen.
 trigger.AbsolutePosition = { X = 300, Y = 570 }
 trigger.MouseButton1Click:Fire()
-assert(window._popup.frame.Position.Y.Offset == 487)
+assert(window._popup.frame.Position.Y.Offset == 507)
 window._closePopup()
 trigger.AbsolutePosition = { X = 300, Y = 100 }
 dropdown:Set("B")
@@ -1169,9 +1192,15 @@ assert(foundExampleBox)
 local checkedFonts = 0
 for _, object in ipairs(instances) do
     if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
-        assert(object.FontFace and object.FontFace.Family == "rbxassetid://12187370747", "wrong font for " .. (object.Name or object._class))
-        local weight = object.FontFace.Weight
-        assert(weight == Enum.FontWeight.Medium or weight == Enum.FontWeight.SemiBold)
+        local family = object.FontFace and object.FontFace.Family
+        local weight = object.FontFace and object.FontFace.Weight
+        if family == "rbxassetid://12187371840" then
+            -- Silkscreen: the pixel ESP preview labels (SmallFonts-style).
+            assert(weight == Enum.FontWeight.Bold, "wrong ESP font weight for " .. (object.Name or object._class))
+        else
+            assert(family == "rbxassetid://12187370747", "wrong font for " .. (object.Name or object._class))
+            assert(weight == Enum.FontWeight.Medium or weight == Enum.FontWeight.SemiBold)
+        end
         checkedFonts = checkedFonts + 1
     end
 end

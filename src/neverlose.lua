@@ -62,6 +62,7 @@ local function makeFont(weight)
 end
 local mediumFont = makeFont(Enum.FontWeight.Medium)
 local semiboldFont = makeFont(Enum.FontWeight.SemiBold)
+local espLabelFont = Font.new("rbxassetid://12187371840", Enum.FontWeight.Bold, Enum.FontStyle.Normal) -- Silkscreen: crisp SmallFonts-style ESP labels
 -- Roblox TextSize and FreeType's em size use different metrics. A modest
 -- adjustment makes the 13px reference text closer in width without restoring
 -- the earlier, oversized 17-19px labels.
@@ -303,19 +304,20 @@ local referenceGlyphs = {
         "000000000000000000004efad300",
         "0000000000000000000000436e00",
     },
-    ["save"] = {12, 12, 0, 11,
-        "1a7b8f8f8f8f8f8d42000000",
-        "c4ffffffffffffffff820000",
-        "ffcd1a0f0f0f0f2df7ff8200",
-        "ff9f000000000000dffffe27",
-        "ffac000000000002ebffff5f",
-        "fffbb9afafafafcaffffff5f",
-        "fffffffffffcffffffffff5f",
-        "ffffffff8c0740f6ffffff5f",
-        "ffffffff1e0000c3ffffff5f",
-        "ffffffff700023f1ffffff5f",
-        "ddffffffffe2faffffffff3c",
-        "42bbcfcfcfcfcfcfcfcc7e00",
+    ["save"] = {13, 13, 0, 12,
+        "06505f5f5f5f5f5f550e000000",
+        "b2ffffffffffffffffdc1d0000",
+        "fcf9755f5f5f5f60beffdd1d00",
+        "ffc300000000000043ffffd908",
+        "ffbf0000000000003fffffff39",
+        "ffec341f1f1f1f2091ffffff3f",
+        "ffffffffffffffffffffffff3f",
+        "ffffffffffcfbbfdffffffff3f",
+        "ffffffffb1010077ffffffff3f",
+        "ffffffff6f000034ffffffff3f",
+        "ffffffffd01305a2ffffffff3f",
+        "eafffffffffbf4ffffffffff29",
+        "4dd1dfdfdfdfdfdfdfdfd97b00",
     },
     ["settings"] = {12, 12, 0, 11,
         "1a7b909090909090908c3e00",
@@ -455,19 +457,16 @@ local referenceGlyphs = {
         "afffec019ffff50891fffb11",
         "197c3200137b3a000e774100",
     },
-    ["load"] = {17, 12, 0, 16,
-        "00000000105b8466100000000000000000",
-        "0000003be4ffffffe52500000000000000",
-        "000010e5ffffffffffe4aadf980a000000",
-        "00005dffffffffefddffffffff88000000",
-        "00009bffffffff8848ffffffffc3000000",
-        "0abaffffffffff8444ffffffffd9400000",
-        "8effffffffddc38444ddc3ffffffff6c00",
-        "e5ffffffffae053b261873fffffffff50e",
-        "edffffffffff9200005bfcffffffffff33",
-        "b1ffffffffffff9a6ffcfffffffffffd10",
-        "24eeffffffffffffffffffffffffff8700",
-        "001a92c5d0d0d0d0d0d0d0d0d0b6610000",
+    ["load"] = {12, 9, 0, 11,
+        "00000018400d000000000000",
+        "000066f9fffa581305000000",
+        "0018f9fffffffcfce6240000",
+        "005effffff51f8ffff7b0000",
+        "5dfbffffff34f4ffffd73e00",
+        "d5fffff02f2042befffff614",
+        "e8ffffffba0887ffffffff31",
+        "78fffffffff8ffffffffd405",
+        "004a89909090909090751100",
     },
 }
 local referenceLogo = {
@@ -1430,8 +1429,8 @@ function Library:CreateWindow(options)
     end
     local saveProfile = button(profile, "", UDim2.fromOffset(35, 30), Color3.fromRGB(77, 77, 87))
     saveProfile.Name = "QuickSavePreset"; saveProfile.BackgroundTransparency = 1
-    local cassetteIcon = icon(saveProfile, "load", UDim2.fromOffset(17, 17), theme.text)
-    cassetteIcon.Name = "QuickSaveIcon"; cassetteIcon.Position = UDim2.fromOffset(9, 6)
+    local cassetteIcon = icon(saveProfile, "save", UDim2.fromOffset(14, 14), theme.text)
+    cassetteIcon.Name = "QuickSaveIcon"; cassetteIcon.Position = UDim2.fromOffset(10, 8)
     local profileButton = button(profile, "", UDim2.new(1, -35, 1, 0), Color3.fromRGB(77, 77, 87))
     profileButton.Name = "ProfileButton"; profileButton.Position = UDim2.fromOffset(35, 0); profileButton.BackgroundTransparency = 1
     for _, segment in ipairs({ saveProfile, profileButton }) do
@@ -1596,8 +1595,8 @@ function Library:CreateWindow(options)
                 local fill = create("Frame", { Name = "PresetRowFill", Size = UDim2.fromScale(1, 1),
                     BackgroundColor3 = Color3.fromRGB(26, 26, 36), BorderSizePixel = 0 }, row)
                 corner(fill, 7 * unit)
-                local rowStroke = stroke(fill, selected and accent or Color3.fromRGB(60, 60, 60))
-                rowStroke.Transparency = selected and 0.6 or 0.765
+                local rowStroke = stroke(fill, selected and Color3.fromRGB(120, 120, 130) or Color3.fromRGB(60, 60, 60))
+                rowStroke.Transparency = selected and 0.45 or 0.8
                 local loadButton = button(row, "", UDim2.fromScale(1, 1), theme.control)
                 loadButton.Name = "LoadPresetButton"; loadButton.BackgroundTransparency = 1
                 corner(loadButton, 7 * unit)
@@ -2652,7 +2651,7 @@ function Library:CreateWindow(options)
 
         -- Character preview for interface layouts. It is a private clone in a
         -- ViewportFrame; the player's real character is never reparented.
-        function tab:CreatePreview(previewOptions)
+        function tab:Model3D(previewOptions)
             previewOptions = previewOptions or {}
             local side = previewOptions.Side
             local column = columns[(side == "Left" or side == "left" or side == 1) and 1 or 3]
@@ -2681,13 +2680,19 @@ function Library:CreateWindow(options)
             local placeholder = label(holder, "Waiting for character...", UDim2.new(1, -40, 0, 30), theme.muted)
             placeholder.Position = UDim2.new(0, 15, 0.5, -15); placeholder.TextXAlignment = Enum.TextXAlignment.Center
             placeholder.TextSize = 11
-            local name = label(holder, previewOptions.Name or (Players.LocalPlayer and Players.LocalPlayer.Name) or "Player", UDim2.new(1, -90, 0, 16), theme.text)
-            name.Position = UDim2.new(0, 50, 0, previewOptions.ESPBox and 46 or 40); name.TextXAlignment = Enum.TextXAlignment.Center; name.TextSize = 10
+            local espMode = previewOptions.ESPBox or previewOptions.ESP
+            local modelArg = previewOptions.Model
+            local defaultName = (type(modelArg) == "string" and modelArg) or (modelArg and modelArg.Name) or (Players.LocalPlayer and Players.LocalPlayer.Name) or "Player"
+            local name = label(holder, previewOptions.Name or defaultName, UDim2.new(1, -90, 0, 16), theme.text)
+            name.Position = UDim2.new(0, 50, 0, espMode and 46 or 40); name.TextXAlignment = Enum.TextXAlignment.Center; name.TextSize = 11
+            name.FontFace = espLabelFont
             local status = label(holder, previewOptions.Status or "100 HP", UDim2.new(1, -90, 0, 14), accent)
-            status.Position = UDim2.new(0, 50, 0, 27); status.TextXAlignment = Enum.TextXAlignment.Center; status.TextSize = 9
+            status.Position = UDim2.new(0, 50, 0, 27); status.TextXAlignment = Enum.TextXAlignment.Center; status.TextSize = 10
+            status.FontFace = espLabelFont
             local details = label(holder, previewOptions.Details or "HK\nARMOR\nSCOPED\nPING", UDim2.fromOffset(43, 72), theme.muted)
-            details.Position = UDim2.new(1, -43, 0, 95); details.TextSize = 9; details.TextYAlignment = Enum.TextYAlignment.Top
-            if previewOptions.ESPBox then
+            details.Position = UDim2.new(1, -43, 0, 95); details.TextSize = 10; details.TextYAlignment = Enum.TextYAlignment.Top
+            details.FontFace = espLabelFont
+            if espMode then
                 -- Decorative ESP geometry follows the preview bounds, not the
                 -- character's varying accessories or camera framing.
                 status.Visible = false; details.Visible = false
@@ -2698,13 +2703,19 @@ function Library:CreateWindow(options)
                     Size = UDim2.new(0, 2, 1, 0), BackgroundColor3 = Color3.fromRGB(15, 15, 15), BorderSizePixel = 0 }, box)
                 create("Frame", { Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromScale(1, 0.5), BackgroundColor3 = Color3.fromRGB(232, 140, 92), BorderSizePixel = 0 }, health)
                 local healthText = label(box, "50%", UDim2.fromOffset(24, 10), theme.text)
-                healthText.Position = UDim2.new(0, -20, 0.5, -8); healthText.TextSize = 8
+                healthText.Position = UDim2.new(0, -20, 0.5, -8); healthText.TextSize = 9; healthText.FontFace = espLabelFont
                 local armor = create("Frame", { Name = "ArmorBar", Position = UDim2.new(0, 0, 1, 4),
                     Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = Color3.fromRGB(25, 25, 30), BorderSizePixel = 0 }, box)
                 create("Frame", { Size = UDim2.fromScale(0.5, 1), BackgroundColor3 = Color3.fromRGB(151, 170, 255), BorderSizePixel = 0 }, armor)
                 local ammo = label(box, "50%\n50 M", UDim2.fromOffset(40, 18), theme.text)
-                ammo.Position = UDim2.new(0.5, -20, 1, 3); ammo.TextSize = 8; ammo.TextXAlignment = Enum.TextXAlignment.Center
+                ammo.Position = UDim2.new(0.5, -20, 1, 3); ammo.TextSize = 9; ammo.TextXAlignment = Enum.TextXAlignment.Center
+                ammo.FontFace = espLabelFont
             else
+                -- Groupbox-style panel: a rounded bordered box with the model inside.
+                local panel = create("Frame", { Name = "PreviewPanel", Position = UDim2.fromOffset(reference.preview.boxX - reference.preview.x, reference.preview.boxY - reference.preview.toolbarY),
+                    Size = UDim2.new(0, reference.preview.boxWidth, 1, reference.preview.boxHeight - 474), BackgroundTransparency = 1, BorderSizePixel = 0 }, holder)
+                corner(panel, 8)
+                local panelOutline = stroke(panel, Color3.fromRGB(225, 225, 225)); panelOutline.Transparency = 0.45
                 local bar = create("Frame", { Position = UDim2.new(0, 50, 0, 58), Size = UDim2.new(0, 2, 1, -80), BackgroundColor3 = Color3.fromRGB(34, 40, 57), BorderSizePixel = 0 }, holder)
                 create("Frame", { Position = UDim2.fromScale(0, 0.08), Size = UDim2.fromScale(1, 0.78), BackgroundColor3 = Color3.fromRGB(155, 177, 255), BorderSizePixel = 0 }, bar)
             end
@@ -2802,7 +2813,22 @@ function Library:CreateWindow(options)
             end
             function preview:SetModel(source)
                 if self._destroyed then return false end
-                if not source or not source:IsA("Model") then
+                -- Accepts a Player, a Model/BasePart, or a name string (a player
+                -- nickname or any model on the map) for the preview viewport.
+                if type(source) == "string" then
+                    local named = nil
+                    if Players.FindFirstChild then
+                        local ok, found = pcall(function() return Players:FindFirstChild(source) end)
+                        if ok then named = found end
+                    end
+                    if named and named.IsA and named:IsA("Player") then source = named.Character
+                    else
+                        local ok, found = pcall(function() return workspace:FindFirstChild(source, true) end)
+                        source = ok and found or nil
+                    end
+                end
+                if source and source.IsA and source:IsA("Player") then source = source.Character end
+                if not source or not source.IsA or not (source:IsA("Model") or source:IsA("BasePart")) then
                     self:_stopAnimation()
                     if self._model then self._model:Destroy(); self._model = nil end
                     placeholder.Visible = true
@@ -2812,6 +2838,13 @@ function Library:CreateWindow(options)
                 local ok, clone = pcall(function() source.Archivable = true; return source:Clone() end)
                 pcall(function() source.Archivable = wasArchivable end)
                 if not ok or not clone then return false end
+                if clone.IsA and not clone:IsA("Model") then
+                    local wrap = create("Model", {})
+                    local part = clone
+                    part.Parent = wrap
+                    pcall(function() wrap.PrimaryPart = part end)
+                    clone = wrap
+                end
                 local rootPart, connectedParts = nil, {}
                 local success = pcall(function()
                     -- Reset animated Motor6Ds on the clone only. Reconstruct the
@@ -2870,20 +2903,103 @@ function Library:CreateWindow(options)
                 holder:Destroy()
             end
             local player = Players.LocalPlayer
-            preview:SetModel(previewOptions.Model or (player and player.Character))
-            if not previewOptions.Model and player then
+            local watchPlayer = nil
+            if modelArg and modelArg.IsA and modelArg:IsA("Player") then watchPlayer = modelArg
+            elseif type(modelArg) == "string" and Players.FindFirstChild then
+                local ok, named = pcall(function() return Players:FindFirstChild(modelArg) end)
+                if ok and named and named.IsA and named:IsA("Player") then watchPlayer = named end
+            elseif not modelArg then watchPlayer = player end
+            preview:SetModel(modelArg or (player and player.Character))
+            if watchPlayer then
                 local function refresh(character)
                     task.defer(function()
-                        if not window._destroyed and not preview._destroyed and player.Character == character then
+                        if not window._destroyed and not preview._destroyed and watchPlayer.Character == character then
                             preview:SetModel(character)
                         end
                     end)
                 end
-                if player.CharacterAdded then table.insert(preview._connections, bind(window, player.CharacterAdded, refresh)) end
-                if player.CharacterAppearanceLoaded then table.insert(preview._connections, bind(window, player.CharacterAppearanceLoaded, refresh)) end
+                if watchPlayer.CharacterAdded then table.insert(preview._connections, bind(window, watchPlayer.CharacterAdded, refresh)) end
+                if watchPlayer.CharacterAppearanceLoaded then table.insert(preview._connections, bind(window, watchPlayer.CharacterAppearanceLoaded, refresh)) end
             end
             return preview
         end
+
+        -- "3DModel": a groupbox preview panel showing any model (a player
+        -- character or any model on the map). Model = Instance or name string.
+        tab["3DModel"] = function(options) return tab:Model3D(options) end
+        function tab:CreatePreview(previewOptions) return tab:Model3D(previewOptions) end
+
+        -- "2DPlayer": a groupbox preview panel showing a player's avatar by
+        -- nickname (or a Player instance).
+        function tab:Player2D(playerOptions)
+            playerOptions = playerOptions or {}
+            local side = playerOptions.Side
+            local column = columns[(side == "Left" or side == "left" or side == 1) and 1 or 3]
+            local holder = create("Frame", { Name = "Player2D", Size = UDim2.new(1, -2, 0, playerOptions.Height or 220), BackgroundTransparency = 1 }, column)
+            local heading = label(holder, playerOptions.Title or "Player", UDim2.fromOffset(83, 24), accent)
+            heading.Position = UDim2.new(0.5, -75, 0, 0); heading.TextSize = fontPixels(13, "medium"); heading.FontFace = mediumFont
+            padding(heading, 0, 3, 0, 22)
+            heading.BackgroundTransparency = 0.25; heading.BackgroundColor3 = Color3.fromRGB(35, 37, 39); corner(heading, 5)
+            local headingIcon = icon(holder, "user", UDim2.fromOffset(13, 13), accent)
+            headingIcon.Position = UDim2.new(0.5, -70, 0, 5)
+            local panel = create("Frame", { Name = "AvatarPanel", Position = UDim2.new(0, 0, 0, 32), Size = UDim2.new(1, 0, 1, -32),
+                BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0.35, BorderSizePixel = 0 }, holder)
+            corner(panel, 10)
+            local panelOutline = stroke(panel, Color3.fromRGB(225, 225, 225)); panelOutline.Transparency = 0.5
+            local avatar = create("ImageLabel", { Name = "Avatar", Position = UDim2.new(0.5, -42, 0, 12), Size = UDim2.fromOffset(84, 84),
+                BackgroundColor3 = Color3.fromRGB(30, 31, 42), BorderSizePixel = 0, Image = "" }, panel)
+            corner(avatar, 12)
+            local avatarText = label(avatar, "?", UDim2.fromScale(1, 1), theme.dim)
+            avatarText.TextXAlignment = Enum.TextXAlignment.Center; avatarText.FontFace = semiboldFont; avatarText.TextSize = fontPixels(18, "semibold")
+            local playerName = label(panel, "", UDim2.new(1, -16, 0, 16), theme.text)
+            playerName.Name = "Player2DName"; playerName.Position = UDim2.new(0, 8, 0, 102); playerName.TextXAlignment = Enum.TextXAlignment.Center; playerName.TextSize = fontPixels(13)
+            local playerStatus = label(panel, "", UDim2.new(1, -16, 0, 13), theme.dim)
+            playerStatus.Name = "Player2DStatus"; playerStatus.Position = UDim2.new(0, 8, 0, 121); playerStatus.TextXAlignment = Enum.TextXAlignment.Center; playerStatus.TextSize = fontPixels(10)
+            local preview = { Frame = holder, Avatar = avatar, _connections = {}, _destroyed = false }
+            function preview:SetPlayer(source)
+                if self._destroyed then return end
+                local userId, shown
+                if source and source.IsA and source:IsA("Player") then
+                    userId = source.UserId; shown = source.Name
+                elseif type(source) == "string" then
+                    shown = source
+                    local named = nil
+                    if Players.FindFirstChild then
+                        local ok, found = pcall(function() return Players:FindFirstChild(source) end)
+                        if ok then named = found end
+                    end
+                    if named and named.IsA and named:IsA("Player") then userId = named.UserId end
+                    if not userId and Players.GetUserIdFromNameAsync then
+                        local ok, id = pcall(function() return Players:GetUserIdFromNameAsync(source) end)
+                        if ok and tonumber(id) then userId = tonumber(id) end
+                    end
+                elseif source == nil then
+                    local localPlayer = Players.LocalPlayer
+                    if localPlayer then userId = localPlayer.UserId; shown = localPlayer.Name end
+                end
+                playerName.Text = shown or "Player"
+                avatarText.Text = string.upper(string.sub(shown or "?", 1, 2))
+                local idNumber = tonumber(userId)
+                if idNumber and idNumber > 0 then
+                    avatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(math.floor(idNumber)) .. "&w=150&h=150"
+                else
+                    avatar.Image = ""
+                end
+                avatarText.Visible = avatar.Image == ""
+            end
+            function preview:SetName(value) if not self._destroyed then playerName.Text = tostring(value or "") end end
+            function preview:SetStatus(value) if not self._destroyed then playerStatus.Text = tostring(value or "") end end
+            function preview:SetVisible(visible) if not self._destroyed then holder.Visible = not not visible end end
+            function preview:Destroy()
+                if self._destroyed then return end
+                self._destroyed = true
+                for _, connection in ipairs(self._connections) do connection:Disconnect() end
+                holder:Destroy()
+            end
+            preview:SetPlayer(playerOptions.Player)
+            return preview
+        end
+        tab["2DPlayer"] = function(options) return tab:Player2D(options) end
 
         function tab:CreateSection(sectionOptions)
             sectionOptions = sectionOptions or {}
@@ -3285,14 +3401,14 @@ function Library:CreateWindow(options)
                         width = math.max(width, (referenceTextWidth(value) + extra) * uiScale)
                     end
                     width = math.min(width, math.max(1, popupLayer.AbsoluteSize.X - 12 * uiScale))
-                    local rowHeight = (reference.fontHeight + 14) * uiScale
+                    local rowHeight = (reference.fontHeight + 4) * uiScale
                     local fullHeight = #items * rowHeight + 14 * uiScale
-                    local maxHeight = playersStyle and math.min(300 * uiScale, popupLayer.AbsoluteSize.Y - 12 * uiScale) or (popupLayer.AbsoluteSize.Y - 12 * uiScale)
+                    local maxHeight = math.min(8 * rowHeight + 14 * uiScale, popupLayer.AbsoluteSize.Y - 12 * uiScale)
                     local height = math.min(fullHeight, math.max(rowHeight + 14 * uiScale, maxHeight))
                     local frame = create("CanvasGroup", { Name = "DropdownPopup", Size = UDim2.fromOffset(width, height),
                         BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0,
                         BorderSizePixel = 0, ClipsDescendants = true }, popupLayer)
-                    corner(frame, 8 * uiScale); local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
+                    corner(frame, 10 * uiScale); local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
                     local scroll = create("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
                         BorderSizePixel = 0, ScrollBarThickness = 2, ScrollBarImageColor3 = theme.muted,
                         CanvasSize = UDim2.fromOffset(0, fullHeight) }, frame)
@@ -3309,7 +3425,7 @@ function Library:CreateWindow(options)
                     for _, value in ipairs(items) do
                         local option = button(scroll, "", UDim2.new(1, 0, 0, rowHeight), theme.control)
                         option.Name = "DropdownOption"; option.BackgroundTransparency = 1
-                        corner(option, 5 * uiScale)
+                        corner(option, 6 * uiScale)
                         local mark
                         if multi then
                             mark = icon(option, "check", UDim2.fromOffset(13 * uiScale, 13 * uiScale), theme.text)

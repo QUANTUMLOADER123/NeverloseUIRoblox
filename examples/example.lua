@@ -96,8 +96,11 @@ EnemyModel:Dropdown({ Name = "Ragdolls", Flag = "model_ragdoll", Items = modes, 
 EnemyModel:Toggle({ Name = "Kill Effect", Flag = "kill_effect", Default = false, Color = Color3.fromRGB(255, 45, 81), ColorFlag = "kill_effect_color", Callback = changed("Kill Effect") })
 EnemyModel:Toggle({ Name = "Glow", Flag = "glow", Default = true, Color = Color3.fromRGB(204, 191, 236), ColorFlag = "glow_color", Callback = changed("Glow") })
 
--- The viewport is a private copy of the local Roblox avatar, not a CS2 model.
-PlayersPage:CreatePreview({ Title = "Enemies", ESPBox = true, Side = "Right" })
+-- 3DModel: a groupbox panel with any model inside (a player character or any
+-- model on the map). Model takes an Instance or a name string.
+PlayersPage["3DModel"]({ Title = "Enemies", Model = game:GetService("Players").LocalPlayer, ESP = true, Side = "Right" })
+-- 2DPlayer: a groupbox panel with the player's avatar, by nickname.
+PlayersPage["2DPlayer"]({ Title = "Player", Player = game:GetService("Players").LocalPlayer.Name, Side = "Right", Height = 210 })
 
 local World = Visuals:CreateSubTab({ Name = "World", Icon = "globe" })
 local View = World:CreateSection({ Name = "View", Side = "Left" })
