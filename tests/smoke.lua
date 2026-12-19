@@ -276,7 +276,7 @@ do
 end
 local tab = window:CreateTab({ Name = "Main", Category = "GENERAL" })
 assert(tab._navIcon:IsA("ImageLabel") and tab._navIcon.Image:find("rbxassetid://", 1, true))
-assert(tab._navText.FontFace.Family == "rbxassetid://12187370747" and tab._navText.FontFace.Weight == Enum.FontWeight.SemiBold)
+assert(tab._navText.FontFace.Family == "rbxassetid://12187370747" and tab._navText.FontFace.Weight == Enum.FontWeight.Medium)
 local sidebar = window.Root:FindFirstChild("Sidebar")
 do
     local subtitle = sidebar and sidebar:FindFirstChild("Subtitle")

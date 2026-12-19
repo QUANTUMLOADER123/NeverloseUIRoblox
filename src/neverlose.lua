@@ -102,7 +102,7 @@ local function create(class, properties, parent)
             -- snapping doubles the stems. Roblox has no stroke thickness
             -- property (fixed 1px), so the size gate is its transparency.
             if (object.TextSize or 0) >= 12 then
-                object.TextStrokeTransparency = 1 - (1 - 0.7) * (1 - (object.TextTransparency or 0))
+                object.TextStrokeTransparency = 1 - (1 - 0.9) * (1 - (object.TextTransparency or 0))
             else
                 object.TextStrokeTransparency = 1
             end
@@ -2540,7 +2540,7 @@ function Library:CreateWindow(options)
         navIcon.Name = "NavigationIcon"
         navIcon.Position = UDim2.new(0, 10, 0.5, -7); navIcon.ImageTransparency = 0.4
         local navText = label(navButton, tab.Name, UDim2.new(1, -43, 1, 0), theme.text)
-        navText.Position = UDim2.fromOffset(35, 0); navText.TextSize = fontPixels(13, "semibold"); navText.FontFace = semiboldFont; navText.TextTransparency = 0.4
+        navText.Position = UDim2.fromOffset(35, 0); navText.TextSize = fontPixels(13, "medium"); navText.FontFace = mediumFont; navText.TextTransparency = 0.4
         if parentTab and not parentTab._expanded then navText.TextTransparency = 1; navIcon.ImageTransparency = 1 end
         local page = create("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false,
             BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = theme.dim, CanvasSize = UDim2.new() }, pages)
