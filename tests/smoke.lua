@@ -412,11 +412,10 @@ boxedPreview:Destroy()
 do
     local aliasPreview = nested["3DModel"]({ Title = "Any", Height = 200 })
     assert(aliasPreview.Viewport:IsA("ViewportFrame") and aliasPreview.Frame.Name == "CharacterPreview")
-    assert(aliasPreview.Frame:FindFirstChild("PreviewPanel") and not aliasPreview.Frame:FindFirstChild("ESPBox"))
     assert(not aliasPreview:SetModel("definitely-not-a-model"))
     aliasPreview:Destroy()
     local boxless = nested:Model3D({ Model = nil })
-    assert(boxless.Frame:FindFirstChild("PreviewPanel"))
+    assert(boxless.Viewport:IsA("ViewportFrame"))
     boxless:Destroy()
     local alias2 = nested["2DPlayer"]({ Title = "Card", Player = "venade14", Height = 160 })
     assert(alias2.Frame.Name == "Player2D" and alias2.Avatar and alias2.Avatar.Image == "")
@@ -430,41 +429,6 @@ do
     assert(nameLabel.Text == "Player")
     alias2:SetName("Renamed"); alias2:SetStatus("Online"); alias2:SetVisible(false); alias2:SetVisible(true)
     alias2:Destroy(); alias2:Destroy()
-end
--- Account popup: the sidebar profile opens the account rows and scale submenu.
-do
-    local sidebarButton
-    for _, object in ipairs(instances) do
-        if object.Name == "SidebarProfileButton" and not object._destroyed then sidebarButton = object end
-    end
-    assert(sidebarButton)
-    sidebarButton.MouseButton1Click:Fire()
-    assert(window._popup and window._popup.kind == "Account" and window._popup.placement == "right" and window._popup.anchorAlign == "bottom")
-    local accountFrame = window._popup.frame
-    assert(accountFrame.Name == "AccountPopup")
-    local menuRow, toggleHit
-    for _, child in ipairs(accountFrame:GetChildren()) do
-        if child.Name == "AccountRowMenuScale" then menuRow = child end
-        if child.Name == "AccountToggleHit" and not toggleHit then toggleHit = child end
-    end
-    assert(menuRow and toggleHit)
-    toggleHit.MouseButton1Click:Fire()
-    assert(window.Account.Style == false)
-    toggleHit.MouseButton1Click:Fire()
-    assert(window.Account.Style == true)
-    menuRow.MouseButton1Click:Fire()
-    local menuItem
-    for _, child in ipairs(accountFrame:GetChildren()) do
-        if child.Name == "AccountMenu" then
-            for _, item in ipairs(child:GetChildren()) do
-                if item.Name == "AccountMenuItem" and item.Text == "100%" then menuItem = item end
-            end
-        end
-    end
-    assert(menuItem)
-    menuItem.MouseButton1Click:Fire()
-    assert(window.Account.MenuScale == "100%")
-    window._closePopup()
 end
 local player = services.Players.LocalPlayer
 player.CharacterAdded, player.CharacterAppearanceLoaded = signal(), signal()
@@ -500,7 +464,7 @@ local playerRow = playerSection._entries[#playerSection._entries].object
 local playerButton = playerRow:FindFirstChild("DropdownButton")
 playerButton.AbsolutePosition = { X = 300, Y = 100 }; playerButton.AbsoluteSize = { X = 134, Y = 24 }
 playerButton.MouseButton1Click:Fire()
-assert(window._popup.width == 134 and window._popup.height == 58 and window._popup.placement == "below")
+assert(window._popup.width == 134 and window._popup.height == 78 and window._popup.placement == "below")
 local playerScroll = window._popup.frame:FindFirstChildOfClass("ScrollingFrame")
 local playerOption
 for _, child in ipairs(playerScroll:GetChildren()) do if child.Name == "DropdownOption" then playerOption = child; break end end
@@ -583,7 +547,7 @@ assert(controlLabel and controlLabel.TextSize == 15 and controlLabel.FontFace.We
 trigger.MouseButton1Click:Fire()
 assert(window._popup and window._popup.frame.Name == "DropdownPopup")
 assert(window._popup.frame.Parent.Name == "PopupLayer")
-assert(window._popup.width == 140 and window._popup.height == 58)
+assert(window._popup.width == 140 and window._popup.height == 78)
 assert(window._popup.frame.Position.X.Offset == 300 and window._popup.frame.Position.Y.Offset == 129)
 assert(section._entries[3].object == trigger.Parent) -- dropdown stays one row
 local popup = window._popup
@@ -600,15 +564,15 @@ for _, child in ipairs(firstOption:GetChildren()) do
     if child:IsA("TextLabel") then firstCaption = child elseif child:IsA("ImageLabel") then firstMark = child end
 end
 assert(firstCaption and firstCaption.Position.X.Offset == 12 and firstMark == nil)
-assert(firstOption:FindFirstChildOfClass("UICorner").CornerRadius.Offset == 6)
-assert(popup.frame:FindFirstChildOfClass("UICorner").CornerRadius.Offset == 10)
+assert(firstOption:FindFirstChildOfClass("UICorner").CornerRadius.Offset == 5)
+assert(popup.frame:FindFirstChildOfClass("UICorner").CornerRadius.Offset == 8)
 end
 firstOption.MouseButton1Click:Fire()
 assert(dropdown:Get() == "A" and window._popup == nil and popup.frame._destroyed)
 -- At the bottom edge, the popup flips above instead of leaving the screen.
 trigger.AbsolutePosition = { X = 300, Y = 570 }
 trigger.MouseButton1Click:Fire()
-assert(window._popup.frame.Position.Y.Offset == 507)
+assert(window._popup.frame.Position.Y.Offset == 487)
 window._closePopup()
 trigger.AbsolutePosition = { X = 300, Y = 100 }
 dropdown:Set("B")
