@@ -6,6 +6,7 @@ Luau UI-библиотека по предоставленным скриншо�
 
 - [`src/neverlose.lua`](src/neverlose.lua) — библиотека.
 - [`examples/example.lua`](examples/example.lua) — готовый пример с `loadstring` и элементами.
+- [`merge.lua`](merge.lua) — standalone-сборка «библиотека + пример» в одном файле без `loadstring`/`HttpGet` (генерируется: `python3 tools/build_merge.py`).
 
 ## Запуск через Solara
 
@@ -16,7 +17,7 @@ local base = "https://raw.githubusercontent.com/QUANTUMLOADER123/NeverloseUIRobl
 loadstring(game:HttpGet(base .. "/examples/example.lua"))()
 ```
 
-Сам `example.lua` загружает библиотеку отдельно через `loadstring(game:HttpGet(...))`. Если меняете URL, обновите `BRANCH` и `BASE` также в примере. Доступность `loadstring`, `HttpGet` и CoreGui зависит от среды исполнения; в Roblox Studio вместо загрузки через executor используйте ModuleScript и `require`. Код не тестировался внутри Solara.
+Сам `example.lua` загружает библиотеку отдельно через `loadstring(game:HttpGet(...))`. Если нужен один файл без сети и `loadstring` — вставьте [`merge.lua`](merge.lua): это тот же пример со встроенной библиотекой (пересобирается командой `python3 tools/build_merge.py`). Если меняете URL, обновите `BRANCH` и `BASE` также в примере. Доступность `loadstring`, `HttpGet` и CoreGui зависит от среды исполнения; в Roblox Studio вместо загрузки через executor используйте ModuleScript и `require`. Код не тестировался внутри Solara.
 
 ## Использование
 

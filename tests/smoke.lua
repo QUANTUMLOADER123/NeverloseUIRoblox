@@ -1176,4 +1176,8 @@ for _, object in ipairs(instances) do
     end
 end
 assert(checkedFonts > 50)
+do
+    -- merge.lua is the generated standalone build; it must always compile.
+    assert(loadfile("merge.lua"), "merge.lua failed to compile")
+end
 print("Smoke tests passed")
