@@ -431,6 +431,41 @@ do
     alias2:SetName("Renamed"); alias2:SetStatus("Online"); alias2:SetVisible(false); alias2:SetVisible(true)
     alias2:Destroy(); alias2:Destroy()
 end
+-- Account popup: the sidebar profile opens the account rows and scale submenu.
+do
+    local sidebarButton
+    for _, object in ipairs(instances) do
+        if object.Name == "SidebarProfileButton" and not object._destroyed then sidebarButton = object end
+    end
+    assert(sidebarButton)
+    sidebarButton.MouseButton1Click:Fire()
+    assert(window._popup and window._popup.kind == "Account" and window._popup.placement == "right" and window._popup.anchorAlign == "bottom")
+    local accountFrame = window._popup.frame
+    assert(accountFrame.Name == "AccountPopup")
+    local menuRow, toggleHit
+    for _, child in ipairs(accountFrame:GetChildren()) do
+        if child.Name == "AccountRowMenuScale" then menuRow = child end
+        if child.Name == "AccountToggleHit" and not toggleHit then toggleHit = child end
+    end
+    assert(menuRow and toggleHit)
+    toggleHit.MouseButton1Click:Fire()
+    assert(window.Account.Style == false)
+    toggleHit.MouseButton1Click:Fire()
+    assert(window.Account.Style == true)
+    menuRow.MouseButton1Click:Fire()
+    local menuItem
+    for _, child in ipairs(accountFrame:GetChildren()) do
+        if child.Name == "AccountMenu" then
+            for _, item in ipairs(child:GetChildren()) do
+                if item.Name == "AccountMenuItem" and item.Text == "100%" then menuItem = item end
+            end
+        end
+    end
+    assert(menuItem)
+    menuItem.MouseButton1Click:Fire()
+    assert(window.Account.MenuScale == "100%")
+    window._closePopup()
+end
 local player = services.Players.LocalPlayer
 player.CharacterAdded, player.CharacterAppearanceLoaded = signal(), signal()
 local respawnSource = Instance.new("Model"); respawnSource.Archivable = false

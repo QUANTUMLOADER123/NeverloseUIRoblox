@@ -1261,6 +1261,20 @@ function Library:CreateWindow(options)
         local margin = popup.referenceFit and 0 or 4
         local x = anchorX
         local y = anchorY + size.Y + gap
+        if popup.placement == "right" then
+            x = anchorX + size.X + gap
+            y = anchorY + (popup.anchorAlign == "bottom" and (size.Y - popup.height) or 0)
+            local availableRight = layerSize.X - margin - (anchorX + size.X + gap)
+            local availableLeft = anchorX - gap - margin
+            if popup.width > availableRight and availableLeft > availableRight then
+                x = anchorX - popup.width - gap
+            end
+            x = math.clamp(x, margin, math.max(margin, layerSize.X - popup.width - margin))
+            y = math.clamp(y, margin, math.max(margin, layerSize.Y - popup.height - margin))
+            if popup.referenceFit then x, y = math.floor(x), math.floor(y) end
+            popup.frame.Position = UDim2.fromOffset(x, y)
+            return
+        end
         -- Prefer below the triggering control. Only flip above when it does
         -- not fit below and there is more room above the control.
         local availableBelow = layerSize.Y - margin - (anchorY + size.Y + gap)
@@ -1274,13 +1288,14 @@ function Library:CreateWindow(options)
         popup.frame.Position = UDim2.fromOffset(x, y)
     end
     scale = create("UIScale", { Scale = 1 }, root)
+    local manualScale = nil
     local function updateScale()
         local camera = workspace.CurrentCamera
         if camera then
             local viewport = camera.ViewportSize
             local size = math.min(1, math.max(0.25, math.min((viewport.X - 20) / 800, (viewport.Y - 20) / 613)))
-            scale.Scale = size
-            shadowScale.Scale = size
+            scale.Scale = manualScale or size
+            shadowScale.Scale = manualScale or size
         end
     end
     updateScale()
@@ -1704,6 +1719,192 @@ function Library:CreateWindow(options)
         animatePopup(frame)
     end
     bind(window, profileButton.MouseButton1Click, openProfilePopup)
+
+    -- Account settings popup (account_ui.h): the sidebar profile opens the
+    -- language and scale rows with their value submenus, plus the style and
+    -- safe-mode rows.
+    local accountValues = { Language = "English", MenuScale = "Auto", ESPScale = "Auto", WindowsScale = "Auto", Units = "Auto", SafeMode = "Automatic", Style = true, Synchronization = true }
+    window.Account = accountValues
+    local accountOptions = {
+        Language = { "English", "Russian", "Chinese" },
+        MenuScale = { "Auto", "75%", "100%", "125%", "150%", "175%", "200%" },
+        ESPScale = { "Auto", "75%", "100%", "125%", "150%", "175%", "200%" },
+        WindowsScale = { "Auto", "75%", "100%", "125%", "150%", "175%", "200%" },
+        Units = { "Auto", "2D", "3D" },
+        SafeMode = { "Automatic", "Always", "Off" },
+    }
+    local accountRowDefs = {
+        { key = "Language", icon = "globe" },
+        { key = "MenuScale", icon = "preview-universal" },
+        { key = "ESPScale", icon = "image" },
+        { key = "WindowsScale", icon = "layers" },
+        { key = "Units", icon = "circle-dot" },
+        { key = "Style", icon = "settings", toggle = true, gear = true },
+        { key = "SafeMode", icon = "mark" },
+        { key = "Synchronization", icon = "user", toggle = true },
+        { key = "About", icon = "circle-dot", plain = true },
+        { key = "Chat", icon = "more", plain = true },
+    }
+    local sidebarProfile = button(sidebar, "", UDim2.new(1, -20, 0, 45), theme.control)
+    sidebarProfile.Name = "SidebarProfileButton"; sidebarProfile.Position = UDim2.new(0, 10, 1, -52)
+    sidebarProfile.BackgroundTransparency = 1
+    corner(sidebarProfile, 8)
+    bind(window, sidebarProfile.MouseEnter, function()
+        TweenService:Create(sidebarProfile, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 0.59 }):Play()
+    end)
+    bind(window, sidebarProfile.MouseLeave, function()
+        TweenService:Create(sidebarProfile, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+    end)
+    local function openAccountPopup()
+        if window._popup and window._popup.anchor == sidebarProfile then closePopup(); return end
+        closePopup()
+        local unit = scale.Scale
+        local width = math.min(232 * unit, math.max(190 * unit, popupLayer.AbsoluteSize.X - 12 * unit))
+        local headerH, rowH, pad = 58 * unit, 32 * unit, 7 * unit
+        local height = headerH + #accountRowDefs * rowH + pad
+        local popup = { anchor = sidebarProfile, placement = "right", anchorAlign = "bottom", gap = 2 * unit,
+            referenceFit = true, kind = "Account", connections = {} }
+        local frame = create("CanvasGroup", { Name = "AccountPopup", Size = UDim2.fromOffset(width, height),
+            BackgroundColor3 = Color3.fromRGB(18, 18, 26), BackgroundTransparency = 0, BorderSizePixel = 0 }, popupLayer)
+        corner(frame, 6 * unit)
+        local edge = stroke(frame, Color3.fromRGB(60, 60, 60)); edge.Transparency = 0.765
+        popup.frame = frame
+        popup.width, popup.height = width, height
+        window._popup = popup
+        local function track(signal, fn) table.insert(popup.connections, signal:Connect(fn)) end
+        track(sidebarProfile:GetPropertyChangedSignal("AbsolutePosition"), function() updatePopupPosition(popup) end)
+        track(sidebarProfile:GetPropertyChangedSignal("AbsoluteSize"), closePopup)
+        local menu, menuCatch = nil, nil
+        local function closeMenu()
+            if menu then menu:Destroy(); menu = nil end
+            if menuCatch then menuCatch:Destroy(); menuCatch = nil end
+        end
+        -- Header: avatar, account name, subscription line and the renew link.
+        local avatar = create("Frame", { Name = "AccountAvatar", Position = UDim2.fromOffset(12 * unit, 12 * unit),
+            Size = UDim2.fromOffset(34 * unit, 34 * unit), BackgroundColor3 = Color3.fromRGB(17, 34, 62), BorderSizePixel = 0 }, frame)
+        corner(avatar, 17 * unit)
+        local avatarText = label(avatar, options.AvatarText or "NL", UDim2.fromScale(1, 1), accent)
+        avatarText.TextXAlignment = Enum.TextXAlignment.Center; avatarText.FontFace = semiboldFont; avatarText.TextSize = 11 * unit
+        local avatarUrl = options.Avatar
+        if not avatarUrl and Players.LocalPlayer and Players.LocalPlayer.UserId and Players.LocalPlayer.UserId > 0 then
+            avatarUrl = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(Players.LocalPlayer.UserId) .. "&w=150&h=150"
+        end
+        if avatarUrl then
+            local avatarImage = create("ImageLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = avatarUrl }, avatar)
+            corner(avatarImage, 17 * unit); avatarText.Visible = false
+        end
+        local accountName = label(frame, options.User or (Players.LocalPlayer and Players.LocalPlayer.Name) or "User", UDim2.new(1, -60 * unit, 0, 15 * unit), theme.text)
+        accountName.Position = UDim2.fromOffset(54 * unit, 8 * unit); accountName.TextSize = fontPixels(13); accountName.FontFace = mediumFont
+        local till = label(frame, options.Subscription or "Till: January 08 2026", UDim2.new(1, -60 * unit, 0, 13 * unit), accent)
+        till.Position = UDim2.fromOffset(54 * unit, 25 * unit); till.TextSize = fontPixels(10)
+        local renew = button(frame, "Renew", UDim2.fromOffset(44 * unit, 13 * unit), accent)
+        renew.Name = "AccountRenew"; renew.Position = UDim2.fromOffset(54 * unit, 40 * unit)
+        renew.BackgroundTransparency = 1; renew.TextSize = fontPixels(10); renew.TextXAlignment = Enum.TextXAlignment.Left
+        track(renew.MouseButton1Click, function() callback(options.Renew) end)
+        local function applyScaleValue(value)
+            accountValues.MenuScale = value
+            local percent = tonumber(tostring(value):match("^(%d+)%%$"))
+            manualScale = percent and math.max(0.25, percent / 100) or nil
+            updateScale()
+        end
+        local rowButtons = {}
+        for index, def in ipairs(accountRowDefs) do
+            local y = headerH + (index - 1) * rowH
+            local rowIcon = icon(frame, def.icon, UDim2.fromOffset(14 * unit, 14 * unit), theme.muted)
+            rowIcon.Position = UDim2.fromOffset(12 * unit, y + 9 * unit)
+            local rowLabel = label(frame, def.key == "ESPScale" and "ESP Scale" or def.key == "MenuScale" and "Menu Scale"
+                or def.key == "WindowsScale" and "Windows Scale" or def.key == "SafeMode" and "Safe Mode"
+                or def.key, UDim2.new(1, -110 * unit, 0, rowH), theme.text)
+            rowLabel.Position = UDim2.fromOffset(34 * unit, y); rowLabel.TextSize = fontPixels(13)
+            if def.toggle then
+                if def.gear then
+                    local gearButton = button(frame, "", UDim2.fromOffset(22 * unit, 22 * unit), theme.control)
+                    gearButton.Name = "AccountStyleGear"; gearButton.Position = UDim2.fromOffset(width - 76 * unit, y + 5 * unit)
+                    gearButton.BackgroundTransparency = 1; gearButton.ZIndex = 3
+                    corner(gearButton, 6 * unit)
+                    local gearGlyph = icon(gearButton, "settings", UDim2.fromOffset(13 * unit, 13 * unit), theme.text)
+                    gearGlyph.Position = UDim2.fromOffset(math.floor((22 - 13) / 2 + 0.5) * unit, math.floor((22 - 13) / 2 + 0.5) * unit)
+                end
+                local toggle = create("Frame", { Name = "AccountToggle" .. def.key, Position = UDim2.fromOffset(width - 46 * unit, y + 6 * unit),
+                    Size = UDim2.fromOffset(32 * unit, 20 * unit), BackgroundColor3 = accountValues[def.key] and accent or Color3.fromRGB(55, 55, 68), BorderSizePixel = 0 }, frame)
+                corner(toggle, 10 * unit)
+                local knob = create("Frame", { Position = accountValues[def.key] and UDim2.fromOffset(14 * unit, 2 * unit) or UDim2.fromOffset(2 * unit, 2 * unit),
+                    Size = UDim2.fromOffset(16 * unit, 16 * unit), BackgroundColor3 = Color3.fromRGB(232, 232, 238), BorderSizePixel = 0 }, toggle)
+                corner(knob, 8 * unit)
+                local toggleHit = button(frame, "", UDim2.fromOffset(width - 52 * unit, rowH), theme.control)
+                toggleHit.Name = "AccountToggleHit"; toggleHit.Position = UDim2.fromOffset(0, y)
+                toggleHit.BackgroundTransparency = 1
+                track(toggleHit.MouseButton1Click, function()
+                    accountValues[def.key] = not accountValues[def.key]
+                    local on = accountValues[def.key]
+                    TweenService:Create(toggle, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out),
+                        { BackgroundColor3 = on and accent or Color3.fromRGB(55, 55, 68) }):Play()
+                    knob.Position = on and UDim2.fromOffset(14 * unit, 2 * unit) or UDim2.fromOffset(2 * unit, 2 * unit)
+                end)
+            else
+                local value = label(frame, def.plain and "" or tostring(accountValues[def.key] or "Auto"),
+                    UDim2.fromOffset(70 * unit, rowH), theme.muted)
+                value.Name = "AccountValue" .. def.key
+                value.Position = UDim2.fromOffset(width - 100 * unit, y); value.TextSize = fontPixels(13)
+                value.TextXAlignment = Enum.TextXAlignment.Right
+                if not def.plain then
+                    local arrow = icon(frame, "chevron-right", UDim2.fromOffset(11 * unit, 11 * unit), theme.muted)
+                    arrow.Position = UDim2.fromOffset(width - 22 * unit, y + 10 * unit)
+                end
+                local hit = button(frame, "", UDim2.new(1, -24 * unit, 0, rowH), theme.control)
+                hit.Name = "AccountRow" .. def.key; hit.Position = UDim2.fromOffset(0, y)
+                hit.BackgroundTransparency = 1
+                rowButtons[def.key] = hit
+                if not def.plain then
+                    track(hit.MouseButton1Click, function()
+                        closeMenu()
+                        local items = accountOptions[def.key] or {}
+                        menuCatch = create("TextButton", { Name = "AccountMenuCatch", Size = UDim2.fromScale(1, 1),
+                            BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 8 }, frame)
+                        menu = create("Frame", { Name = "AccountMenu", BackgroundColor3 = Color3.fromRGB(24, 24, 34),
+                            BackgroundTransparency = 0, BorderSizePixel = 0, ZIndex = 9 }, frame)
+                        corner(menu, 6 * unit)
+                        local menuEdge = stroke(menu, Color3.fromRGB(60, 60, 60)); menuEdge.Transparency = 0.765
+                        local itemH, menuW = 32 * unit, 120 * unit
+                        for _, entry in ipairs(items) do
+                            menuW = math.max(menuW, (referenceTextWidth(entry) + 28) * unit)
+                        end
+                        menu.Size = UDim2.fromOffset(menuW, #items * itemH + 6 * unit)
+                        local relX = width - 2 * unit
+                        local relY = y
+                        if relY + menu.Size.Y.Offset > frame.Size.Y.Offset then relY = math.max(0, frame.Size.Y.Offset - menu.Size.Y.Offset) end
+                        menu.Position = UDim2.fromOffset(relX, relY)
+                        for itemIndex, entry in ipairs(items) do
+                            local item = button(menu, entry, UDim2.new(1, -8 * unit, 0, itemH - 2 * unit), theme.control)
+                            item.Name = "AccountMenuItem"
+                            item.Position = UDim2.fromOffset(4 * unit, (3 + (itemIndex - 1) * itemH) * unit)
+                            item.BackgroundTransparency = 1; item.TextSize = 13 * unit
+                            item.TextXAlignment = Enum.TextXAlignment.Left
+                            item.ZIndex = 10
+                            padding(item, 0, 8 * unit, 0, 8 * unit)
+                            if entry == tostring(accountValues[def.key] or "Auto") then item.TextColor3 = theme.text end
+                            track(item.MouseEnter, function()
+                                TweenService:Create(item, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 0.41 }):Play()
+                            end)
+                            track(item.MouseLeave, function()
+                                TweenService:Create(item, TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+                            end)
+                            track(item.MouseButton1Click, function()
+                                closeMenu()
+                                accountValues[def.key] = entry
+                                value.Text = entry
+                                if def.key == "MenuScale" then applyScaleValue(entry) end
+                            end)
+                        end
+                        track(menuCatch.MouseButton1Click, closeMenu)
+                    end)
+                end
+            end
+        end
+        updatePopupPosition(popup)
+        animatePopup(frame)
+    end
+    bind(window, sidebarProfile.MouseButton1Click, openAccountPopup)
     bind(window, saveProfile.MouseButton1Click, function()
         local ok, err = window:SavePreset(profileText.Text)
         if not ok then warn("[Neverlose UI] unable to save preset: " .. tostring(err)) end
