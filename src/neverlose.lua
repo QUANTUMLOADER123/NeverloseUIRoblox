@@ -102,7 +102,7 @@ local function create(class, properties, parent)
             -- snapping doubles the stems. Roblox has no stroke thickness
             -- property (fixed 1px), so the size gate is its transparency.
             if (object.TextSize or 0) >= 12 then
-                object.TextStrokeTransparency = 1 - (1 - 0.5) * (1 - (object.TextTransparency or 0))
+                object.TextStrokeTransparency = 1 - (1 - 0.7) * (1 - (object.TextTransparency or 0))
             else
                 object.TextStrokeTransparency = 1
             end
