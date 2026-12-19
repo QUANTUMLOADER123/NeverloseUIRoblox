@@ -96,13 +96,14 @@ local function create(class, properties, parent)
         -- A hairline text stroke keyed to the label colour restores the reference
         -- weight; the base transparency 0.4 puts measured stems at the 2px mark.
         local function syncStroke()
-            object.TextStrokeColor3 = object.TextColor3 or theme.text
-            -- 8-10px captions already match the hinted reference stems; the
-            -- compensation only applies at the 12px+ sizes where FreeType
-            -- snapping doubles the stems. Roblox has no stroke thickness
-            -- property (fixed 1px), so the size gate is its transparency.
+            -- The reference renderer draws every label with a solid black edge
+            -- (pixel profile: inter-letter gaps hit 0 against a 40-lum panel),
+            -- and that edge is what makes its text read as crisp. A dark
+            -- outline keyed to the label transparency reproduces it; the
+            -- earlier light halo only smeared the glyphs grey and looked blurry.
+            object.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
             if (object.TextSize or 0) >= 12 then
-                object.TextStrokeTransparency = 1 - (1 - 0.9) * (1 - (object.TextTransparency or 0))
+                object.TextStrokeTransparency = 1 - (1 - 0.1) * (1 - (object.TextTransparency or 0))
             else
                 object.TextStrokeTransparency = 1
             end
